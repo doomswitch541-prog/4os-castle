@@ -73,7 +73,7 @@ export class GPUThreads extends Threads {
 
   lineMaterial(seam) {
     const T = this.nodes();
-    const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true });
     const uvA = attribute('aUV', 'vec2'), tone = attribute('aTone', 'vec2'), side = attribute('aSide', 'float');
     const { pos, light, near, u, v, tn } = this.deform(positionGeometry, uvA, attribute('aPiece', 'float'), attribute('aTan', 'vec3'));
     material.positionNode = pos;

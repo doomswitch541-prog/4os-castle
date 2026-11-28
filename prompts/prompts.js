@@ -1,4 +1,5 @@
 import { sitePath } from '../base.js';
+import { createPace, paceRatio } from '../pace.js';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -357,8 +358,9 @@ function scatter() {
   }
 }
 
+const pace = createPace({ page: 'prompts', onChange: () => { size(); dirty = true; } });
 function size() {
-  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const dpr = paceRatio(pace.level, [2, 1.5, 1.25, 1]);
   canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
@@ -409,7 +411,10 @@ function draw(now) {
   return growing;
 }
 
+let lastTick = 0;
 function frame(now) {
+  if (lastTick) pace.frame(now - lastTick);
+  lastTick = now;
   if (flight) {
     const t = (now - flight.start) / flight.dur;
     scrollTo(0, lerp(flight.from, flight.to, flight.ease(t)));

@@ -1,3 +1,4 @@
+import { createPace, paceRatio } from '../pace.js';
 const GLYPHS = ['♇', '☍', '❖'];
 const STORE = '4os-castle:reactor:v1';
 const MAX_PULSES = 120, ANSWER_MAX = 6000, WORDS_MAX = 4000;
@@ -16,6 +17,8 @@ const els = {
   sentText: $('sent-text'), pulses: $('pulses'), up: $('pulse-up'), down: $('pulse-down'), at: $('pulse-at'),
 };
 const buttons = Object.fromEntries([...document.querySelectorAll('.glyph')].map(b => [b.dataset.glyph, b]));
+
+for (const [g, b] of Object.entries(buttons)) b.querySelector('.g')?.setAttribute('data-g', g);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 const valid = p => p && GLYPHS.includes(p.glyph) && typeof p.words === 'string' && typeof p.answer === 'string' && Number.isFinite(p.t);
@@ -41,22 +44,33 @@ function rng(seed) { let a = seed >>> 0 || 1; return () => { a ^= a << 13; a >>>
 
 const ground = $('ground'), storm = $('storm');
 const gx = ground.getContext('2d'), sx = storm.getContext('2d');
-const DPR = Math.min(devicePixelRatio || 1, 2);
+
+const pace = createPace({ page: 'reactor', onChange: () => { DPR = paceRatio(pace.level, [2, 1.5, 1.25, 1]); clearSprites(); measure(); } });
+let DPR = paceRatio(pace.level, [2, 1.5, 1.25, 1]);
 const TEX = 12;
 const tex = document.createElement('canvas'), tx = tex.getContext('2d');
+
+tex.id = 'haze'; tex.setAttribute('aria-hidden', 'true'); ground.before(tex);
+
+const glowEl = document.createElement('div'), emberEl = document.createElement('div');
+glowEl.id = 'glow'; emberEl.id = 'ember'; glowEl.setAttribute('aria-hidden', 'true'); emberEl.setAttribute('aria-hidden', 'true');
+ground.before(glowEl); ground.after(emberEl);
+const EMBER_BOX = 300;
+const drawn = { glowColor: '', glowAt: '', glowA: '', emberHeat: -1, emberT: '', emberOn: null };
 const wall = document.createElement('canvas'), wx = wall.getContext('2d');
 const settled = document.createElement('canvas'), stx = settled.getContext('2d');
 let W = 0, H = 0, TW = 0, TH = 0, img = null;
 let core = { x: 0, y: 0, r: 80 }, wordsBox = null, quiet = [], fieldLeft = 0;
 const buttonAt = {};
-let needMeasure = true, settledDirty = true, wallDirty = true;
+let needMeasure = true, settledDirty = true, wallDirty = true, groundDirty = true;
 
 function measure() {
   W = innerWidth; H = innerHeight;
   for (const c of [ground, storm, wall, settled]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
   for (const x of [gx, sx, wx, stx]) x.setTransform(DPR, 0, 0, DPR, 0, 0);
   TW = Math.ceil(W / TEX) + 1; TH = Math.ceil(H / TEX) + 1; tex.width = TW; tex.height = TH; img = tx.createImageData(TW, TH);
-  settledDirty = wallDirty = true; needMeasure = true;
+  tex.style.width = `${W + TEX}px`; tex.style.height = `${H + TEX}px`;
+  settledDirty = wallDirty = groundDirty = true; needMeasure = true;
 }
 function measureBoxes() {
   const c = els.core.getBoundingClientRect();
@@ -67,6 +81,7 @@ function measureBoxes() {
   if (before.r && (Math.abs(mx) > 0.5 || Math.abs(my) > 0.5)) {
     for (const p of parts) { p.x += mx; p.y += my; if (p.ox !== undefined) { p.ox += mx; p.oy += my; } if (p.floor !== undefined) p.floor += my; }
     for (const r of ripples) { r.x += mx; r.y += my; }
+    groundDirty = true;
   }
   wordsBox = els.words.getBoundingClientRect();
 
@@ -126,7 +141,9 @@ function beatHearts(t, dt) {
 
       if (Math.random() < 0.08) spawnGlyph(h.g);
     }
-    buttons[h.g].style.setProperty('--beat', h.env.toFixed(3));
+
+    const beat = (Math.round(h.env * 20) / 20).toFixed(2);
+    if (beat !== h.shown) { h.shown = beat; buttons[h.g].style.setProperty('--beat', beat); }
   }
 }
 const heartNow = () => hearts.reduce((s, h) => s + h.env, 0) / 2;
@@ -291,13 +308,20 @@ function releaseSpiral() {
 
 function drawEmber() {
   const heat = Math.max(charge.on ? charge.level : 0, selfHeat);
-  if (!PHONE.matches && heat < 0.01) return;
-  const flick = 1 + Math.sin(now * 2.2) * 0.08 + Math.sin(now * 13.7) * 0.07 * heat, er = (4 + heat * 26 + flash * 8) * flick, c = mix(EMBER, HOT, heat);
-  const eg = gx.createRadialGradient(core.x, core.y, 0, core.x, core.y, er * 3.2);
-  eg.addColorStop(0, `rgba(${HOT},${0.45 + heat * 0.55})`); eg.addColorStop(0.2, `rgba(${c},${0.3 + heat * 0.5})`); eg.addColorStop(1, `rgba(${c},0)`);
-  gx.fillStyle = eg; gx.fillRect(core.x - er * 3.2, core.y - er * 3.2, er * 6.4, er * 6.4);
-  const tr = reduced ? 0 : heat * heat * 3.2;
-  if (tr || trembling) { const t = tr ? `translate(${((Math.random() - 0.5) * tr).toFixed(1)}px,${((Math.random() - 0.5) * tr).toFixed(1)}px)` : ''; storm.style.transform = ground.style.transform = t; trembling = Boolean(tr); }
+  const on = PHONE.matches || heat >= 0.01;
+  if (on !== drawn.emberOn) { drawn.emberOn = on; emberEl.hidden = !on; }
+  const shake = heat * heat * 3.2, tr = reduced || shake < 0.3 ? 0 : shake;
+  const jx = tr ? (Math.random() - 0.5) * tr : 0, jy = tr ? (Math.random() - 0.5) * tr : 0;
+  if (tr || trembling) { const t = tr ? `translate(${jx.toFixed(1)}px,${jy.toFixed(1)}px)` : ''; storm.style.transform = ground.style.transform = t; trembling = Boolean(tr); }
+  if (!on) return;
+  const flick = 1 + Math.sin(now * 2.2) * 0.08 + Math.sin(now * 13.7) * 0.07 * heat, er = (4 + heat * 26 + flash * 8) * flick;
+  const step = Math.round(heat * 40);
+  if (step !== drawn.emberHeat) {
+    drawn.emberHeat = step; const h = step / 40, c = mix(EMBER, HOT, h);
+    emberEl.style.background = `radial-gradient(circle closest-side, rgba(${HOT},${(0.45 + h * 0.55).toFixed(3)}) 0%, rgba(${c},${(0.3 + h * 0.5).toFixed(3)}) 20%, rgba(${c},0) 100%)`;
+  }
+  const t = `translate(${(core.x - EMBER_BOX / 2 + jx).toFixed(1)}px,${(core.y - EMBER_BOX / 2 + jy).toFixed(1)}px) scale(${(er * 3.2 / (EMBER_BOX / 2)).toFixed(3)})`;
+  if (t !== drawn.emberT) { drawn.emberT = t; emberEl.style.transform = t; }
 }
 
 let mutateAt = 0;
@@ -345,7 +369,7 @@ function spriteOf(ch, rgb, size) {
   const s = Math.round(size), key = `${ch}|${rgb}|${s}`;
   let c = sprites.get(key);
   if (c) return c;
-  if (sprites.size > 600) sprites.clear();
+  if (sprites.size > 600) clearSprites();
   const px = Math.ceil(s * 1.8 * DPR);
   c = document.createElement('canvas'); c.width = c.height = px;
   const x = c.getContext('2d');
@@ -353,16 +377,24 @@ function spriteOf(ch, rgb, size) {
   x.shadowColor = `rgba(${rgb},0.45)`; x.shadowBlur = 1.5 * DPR; x.fillStyle = `rgb(${rgb})`;
   x.fillText(ch, px / 2, px / 2);
   sprites.set(key, c);
+
+  if (window.createImageBitmap) createImageBitmap(c).then(b => { if (sprites.get(key) === c) sprites.set(key, b); else b.close(); }).catch(() => {   });
   return c;
 }
+function clearSprites() { for (const v of sprites.values()) v.close?.(); sprites.clear(); }
 const inQuiet = (x, y) => { for (const q of quiet) if (x > q.left - 6 && x < q.right + 6 && y > q.top - 6 && y < q.bottom + 6) return true; return false; };
 function drawStorm() {
-  sx.globalCompositeOperation = 'destination-out';
-  sx.fillStyle = `rgba(0,0,0,${reduced ? 0.5 : 0.36})`;
-  sx.fillRect(0, 0, W, H);
-  sx.fillStyle = 'rgba(0,0,0,0.6)';
-  for (const q of quiet) sx.fillRect(q.left - 6, q.top - 6, q.width + 12, q.height + 12);
-  sx.globalCompositeOperation = 'source-over';
+
+  const ghosts = pace.level >= 2 && !reduced;
+  if (pace.level >= 2) sx.clearRect(0, 0, W, H);
+  else {
+    sx.globalCompositeOperation = 'destination-out';
+    sx.fillStyle = `rgba(0,0,0,${reduced ? 0.5 : 0.36})`;
+    sx.fillRect(0, 0, W, H);
+    sx.fillStyle = 'rgba(0,0,0,0.6)';
+    for (const q of quiet) sx.fillRect(q.left - 6, q.top - 6, q.width + 12, q.height + 12);
+    sx.globalCompositeOperation = 'source-over';
+  }
   const amt = mode.amt, copies = mode.g === '❖' && amt > 0.3 ? 6 : 1, bright = PHONE.matches ? 0.8 : 0.62;
   const every = copies > 1 ? Math.max(1, Math.ceil(parts.length * (copies - 1) / 540)) : 1;
   let n = 0;
@@ -373,6 +405,9 @@ function drawStorm() {
     const s = spriteOf(p.ch, p.rgb, p.size), w = s.width / DPR, h = s.height / DPR;
     if (p.rot !== undefined) { sx.globalAlpha = a; sx.save(); sx.translate(p.x, p.y); sx.rotate(p.rot); sx.drawImage(s, -w / 2, -h / 2, w, h); sx.restore(); continue; }
     sx.globalAlpha = a; sx.drawImage(s, p.x - w / 2, p.y - h / 2, w, h);
+    if (ghosts && !inQuiet(p.x, p.y)) for (let k = 1, f = 0.64; k <= 3; k++, f *= 0.64) {
+      sx.globalAlpha = a * f; sx.drawImage(s, p.x - (p.vx || 0) * k / 60 - w / 2, p.y - (p.vy || 0) * k / 60 - h / 2, w, h);
+    }
     if (mode.g === '☍' && amt > 0.3) {
       const sh = spriteOf(p.ch, SHADOW, p.size);
       sx.globalAlpha = a * (amt - 0.3) * 1.1; sx.drawImage(sh, p.x - w / 2, 2 * core.y - p.y - h / 2, w, h);
@@ -443,7 +478,7 @@ function refreshWall() {
   wx.globalCompositeOperation = 'destination-out'; wx.fillStyle = 'rgba(0,0,0,0.92)';
   for (const q of quiet) wx.fillRect(q.left - 8, q.top - 6, q.width + 16, q.height + 12);
   wx.globalCompositeOperation = 'source-over';
-  wallDirty = false;
+  wallDirty = false; groundDirty = true;
 }
 
 const engine = { up: false, models: [], mod: null };
@@ -757,6 +792,7 @@ function drift() {
 let last = performance.now(), frameN = 0, wallAt = 0, savedAt = 0, cost = 0, nextGust = performance.now() / 1000 + 25 + Math.random() * 40;
 function frame(ms) {
   const c0 = performance.now();
+  pace.frame(ms - last);
   const dt = Math.min(0.05, (ms - last) / 1000); last = ms; now = ms / 1000;
   if (needMeasure) { measureBoxes(); needMeasure = false; }
   if (document.visibilityState === 'visible') mem.watched += dt;
@@ -775,12 +811,14 @@ function frame(ms) {
 
   if (++frameN % (streaming ? 4 : 2) === 0 || !img) paintTexture(now);
   if (now - wallAt > 0.5) { wallAt = now; refreshWall(); }
-  gx.globalAlpha = 1; gx.drawImage(tex, 0, 0, W + TEX, H + TEX);
+
+  if (groundDirty) { gx.globalAlpha = 1; gx.clearRect(0, 0, W, H); gx.drawImage(wall, 0, 0, W, H); groundDirty = false; }
   const glow = clamp((PHONE.matches ? 0.05 : 0.02) + heartNow() * 0.05 + flash * 0.18 + (streaming ? 0.05 : 0), 0, 0.4), c = mode.g ? COLOR[mode.g] : COLOR['❖'];
-  const grad = gx.createRadialGradient(core.x, core.y, 0, core.x, core.y, core.r * 1.3);
-  grad.addColorStop(0, `rgba(${c},${glow})`); grad.addColorStop(1, `rgba(${c},0)`);
-  gx.fillStyle = grad; gx.fillRect(core.x - core.r * 1.3, core.y - core.r * 1.3, core.r * 2.6, core.r * 2.6);
-  gx.drawImage(wall, 0, 0, W, H);
+  if (c !== drawn.glowColor) { drawn.glowColor = c; glowEl.style.background = `radial-gradient(circle closest-side, rgba(${c},1), rgba(${c},0))`; }
+  const gr = core.r * 1.3, glowAt = `${Math.round(core.x - gr)},${Math.round(core.y - gr)},${Math.round(gr * 2)}`;
+  if (glowAt !== drawn.glowAt) { drawn.glowAt = glowAt; glowEl.style.width = glowEl.style.height = `${Math.round(gr * 2)}px`; glowEl.style.transform = `translate(${Math.round(core.x - gr)}px,${Math.round(core.y - gr)}px)`; }
+  const glowA = glow.toFixed(3);
+  if (glowA !== drawn.glowA) { drawn.glowA = glowA; glowEl.style.opacity = glowA; }
   drawEmber();
   drawStorm();
   if (now - savedAt > 5) { savedAt = now; save(); }

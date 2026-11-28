@@ -9,7 +9,7 @@ const carried = c => !/[\p{Extended_Pictographic}‍️]/u.test(c);
 export function createStrandWords({ text, form, atlas, colorSpace, hex = 0xf1cb96 }) {
   const words = text.replace(/\s+/g, ' ').trim().split(' ').map(w => [...w].filter(carried).join('')).filter(Boolean);
   const geometry = new THREE.BufferGeometry();
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: atlas.tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: atlas.tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true }));
   mesh.material.color.setHex(hex, colorSpace);
   mesh.frustumCulled = false; mesh.visible = false;
 

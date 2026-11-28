@@ -3,6 +3,7 @@ import { Recorder, cleanTrace, replay, CHANNEL_GLYPHS } from './portals/trace.js
 import { buildForm } from './portals/form.js';
 import { drawForm, drawChannel, fractalOf } from './portals/draw.js';
 import { accessRecord, writeAccess } from './portals/access.js';
+import { createPace, paceRatio } from './pace.js';
 
 const VIEW_KEY = '4os-castle:journal-view:v1';
 const $ = id => document.getElementById(id);
@@ -19,8 +20,10 @@ const words = $('words'), entryPanel = $('entry'), resonator = $('resonator');
 
 const canvas3d = document.createElement('canvas'); canvas3d.id = 'garden'; canvas3d.setAttribute('aria-hidden', 'true'); canvas.before(canvas3d);
 let garden = null, gardenItems = [];
-import('./portals/garden.js').then(m => { garden = m.createGarden(canvas3d); if (garden) { garden.resize(W, H, dpr); body.classList.add('garden'); dirty = true; wake(); } }).catch(() => {   });
+import('./portals/garden.js').then(m => { garden = m.createGarden(canvas3d); if (garden) { garden.resize(W, H, paceRatio(pace.level)); body.classList.add('garden'); dirty = true; wake(); } }).catch(() => {   });
 let W = 0, H = 0, dpr = 1;
+
+const pace = createPace({ page: 'portals', onChange: () => { resize(); dirty = true; } });
 let entries = [], oldDraft = null, items = [], folioReadable = true;
 let recorder = new Recorder(), draftForm = buildForm({ text: '' }), slot = null, draftTimer = 0;
 let mode = 'field', openId = null, deleted = null;
@@ -231,9 +234,9 @@ const toScreen = (x, y) => ({ x: cam.ax + (x - cam.x) * cam.s, y: cam.ay + (y - 
 
 function resize() {
   const box = main.getBoundingClientRect();
-  W = box.width; H = box.height; dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = box.width; H = box.height; dpr = paceRatio(pace.level, [2, 1.5, 1.25, 1]);
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-  garden?.resize(W, H, dpr);
+  garden?.resize(W, H, paceRatio(pace.level));
   retarget();
 }
 function spriteOf(it, q = spriteQ) {
@@ -437,6 +440,7 @@ function stepSpark(form, dt) {
 function wake() { if (!raf && !document.hidden) raf = requestAnimationFrame(frame); }
 function frame(now) {
   raf = 0;
+  if (lastFrame) pace.frame(now - lastFrame);
   const dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
   lastFrame = now;
   let moving = stepView(dt, now);

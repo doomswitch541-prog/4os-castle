@@ -256,6 +256,7 @@ export class Threads {
       uniforms: { ...this.uniforms, ...SHARED, uSeam: seam || { value: 1 } },
       vertexShader: LINE_VERTEX, fragmentShader: LINE_FRAGMENT,
       transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      forceSinglePass: true,
     });
   }
   makeKnots(knotGlyph) {

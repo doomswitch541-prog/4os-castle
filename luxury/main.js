@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createLuxury, DECK } from './luxury.js';
+import { createPace, paceRatio } from '../pace.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const coarse = matchMedia('(pointer: coarse)').matches;
@@ -17,21 +18,26 @@ if (!renderer) {
   renderer.setClearColor(0x000000, 0);
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
   const probe = new URLSearchParams(location.search);
+
+  const pace = createPace({ page: 'luxury', onChange: () => { size(); shade(); } });
   renderer.shadowMap.enabled = probe.get('shadows') !== '0'; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(46, 1, 0.25, 320);
   camera.rotation.order = 'YXZ';
-  const luxury = createLuxury({ scene, plane: 0, panel, reduced, shadowSize: coarse ? 1024 : 2048 });
+  const luxury = createLuxury({ scene, plane: 0, panel, reduced, shadowSize: coarse || pace.level ? 1024 : 2048 });
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), EYE = 1.62, P = luxury.pool;
   let w = 0, h = 0;
   function size() {
     w = document.documentElement.clientWidth || innerWidth; h = innerHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Number(probe.get('px')) || 1.5)); renderer.setSize(w, h, false);
+    renderer.setPixelRatio(probe.get('px') ? Math.min(devicePixelRatio || 1, Number(probe.get('px'))) : paceRatio(pace.level)); renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.fov = w / h < 0.8 ? 68 : 46;
     camera.updateProjectionMatrix();
   }
   addEventListener('resize', size); size();
+  let shadowFrames = 3;
+  function shade() { luxury.sun.castShadow = pace.level < 3; shadowFrames = 3; }
+  shade();
 
   const start = { x: P.x + 0.4, z: P.z + P.d / 2 + (w / h < 0.8 ? 5.4 : 4.6), yaw: 0.05, pitch: 0.0 };
   const at = { ...start }, to = { ...start };
@@ -95,15 +101,54 @@ if (!renderer) {
   }
   if (staying) { goToPlace(); Object.assign(at, to); }
 
-  let last = performance.now(), shadowFrames = 3, cost = 0;
+  const heading = document.querySelector('.luxury-heading'), letters = [];
+  if (heading) {
+    for (const block of heading.querySelectorAll('p, h1')) {
+      const said = block.textContent;
+      const walk = node => { for (const child of [...node.childNodes]) {
+        if (child.nodeType === 1) { walk(child); continue; }
+        const frag = document.createDocumentFragment();
+        for (const ch of child.textContent) { if (/\s/.test(ch)) { frag.append(ch); continue; } const el = document.createElement('span'); el.className = 'ch'; el.textContent = ch; frag.append(el); letters.push({ el, nx: 0, ny: 0, dark: false }); }
+        child.replaceWith(frag);
+      } };
+      walk(block);
+      block.setAttribute('aria-label', said);
+    }
+  }
+  function placeLetters() { for (const L of letters) { const r = L.el.getBoundingClientRect(); L.nx = (r.left + r.width / 2) / w * 2 - 1; L.ny = 1 - (r.top + r.height / 2) / h * 2; } }
+  placeLetters(); addEventListener('resize', placeLetters); document.fonts?.ready.then(placeLetters);
+  let masses = luxury.masses(), massesAt = 0;
+  const sight = new THREE.Vector3();
+  function ink(frameN) {
+    if (luxury.growing() && frameN - massesAt > 20) { masses = luxury.masses(); massesAt = frameN; }
+    camera.updateMatrixWorld();
+    const o = camera.position;
+    for (const L of letters) {
+      sight.set(L.nx, L.ny, 0.5).unproject(camera).sub(o).normalize();
+      let near = Infinity, dark = false;
+      for (const m of masses) {
+        let t0 = 0, t1 = near;
+        for (let a = 0; a < 3 && t0 <= t1; a++) {
+          const d = a === 0 ? sight.x : a === 1 ? sight.y : sight.z, from = a === 0 ? o.x : a === 1 ? o.y : o.z;
+          if (Math.abs(d) < 1e-9) { if (from < m.min[a] || from > m.max[a]) t0 = Infinity; continue; }
+          let ta = (m.min[a] - from) / d, tb = (m.max[a] - from) / d; if (ta > tb) [ta, tb] = [tb, ta];
+          if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
+        }
+        if (t0 <= t1 && t0 < near) { near = t0; dark = m.dark; }
+      }
+      if (dark !== L.dark) { L.dark = dark; L.el.classList.toggle('over-dark', dark); }
+    }
+  }
+  let last = performance.now(), cost = 0, frameN = 0;
   function frame(now) {
     requestAnimationFrame(frame);
     if (document.hidden) { last = now; return; }
     const now0 = performance.now();
+    pace.frame(now - last);
     const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt;
     luxury.update({ dt, width: w, height: h, distance: 4.2, current: true, paused: false });
     const st = luxury.inspect(), key = `${st.staying}:${st.selected}:${st.count}`;
-    if (key !== seen) { if (st.staying && (seen || staying)) goToPlace(); seen = key; staying = st.staying; shadowFrames = 3; }
+    if (key !== seen) { if (st.staying && (seen || staying)) goToPlace(); seen = key; staying = st.staying; shadowFrames = 3; masses = luxury.masses(); }
     if (luxury.growing()) shadowFrames = 2;
     if (shadowFrames > 0) { renderer.shadowMap.needsUpdate = true; shadowFrames--; }
     const e = reduced ? 1 : 1 - Math.exp(-dt * 3.2);
@@ -114,9 +159,10 @@ if (!renderer) {
     const sx = (Math.sin(time * 0.071) * 0.55 + Math.sin(time * 0.043 + 1.7) * 0.35) * drift, sz = Math.sin(time * 0.037 + 0.6) * 0.3 * drift;
     camera.position.set(at.x + Math.cos(at.yaw) * sx - Math.sin(at.yaw) * sz, EYE + Math.sin(time * 0.05) * 0.03 * drift, at.z - Math.sin(at.yaw) * sx - Math.cos(at.yaw) * sz);
     camera.rotation.set(at.pitch + Math.sin(time * 0.053 + 2) * 0.012 * drift, at.yaw - sx * 0.035, 0);
+    if (letters.length && ++frameN % 2 === 0) ink(frameN);
     renderer.render(scene, camera);
     cost += (performance.now() - now0 - cost) * 0.05;
   }
   requestAnimationFrame(frame);
-  window.__luxury = { inspect: () => luxury.inspect(), active: () => luxury.active(), renderer: () => 'webgl', eye: () => ({ ...at }), walk, drift: () => drift, cost: () => cost, info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }) };
+  window.__luxury = { ink: () => letters.map(L => (L.dark ? '#' : '.')).join(''), masses: () => masses, inspect: () => luxury.inspect(), active: () => luxury.active(), renderer: () => 'webgl', eye: () => ({ ...at }), walk, drift: () => drift, cost: () => cost, info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }) };
 }

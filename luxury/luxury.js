@@ -18,6 +18,10 @@ function texture(draw, width = 256, height = 256) {
   const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
+export const TOWERS = [
+  [13.6, -36, 10.5, 10.5, 44, 'tower'], [27, -31, 8, 8, 27, 'tower'],
+  [-5.5, -40, 5, 5, 20, 'apartment'], [-30, -30, 11, 9, 8.5, 'concrete'], [-17, -44, 7, 7, 9.5, 'tower'],
+];
 const SOLID = new Set(['stone', 'wall', 'metal', 'wood', 'fabric', 'leaf', 'leafLight', 'umbrella']);
 
 function batch(parent, materials) {
@@ -174,12 +178,12 @@ export function createLuxury({ scene, plane, panel, reduced = false, shadowSize 
     fabric: new THREE.MeshStandardMaterial({ color: '#e6e6df', roughness: 0.9 }),
     leaf: new THREE.MeshStandardMaterial({ color: '#1e2a22', roughness: 0.9 }),
     leafLight: new THREE.MeshStandardMaterial({ color: '#2f4034', roughness: 0.9 }),
-    water: new THREE.MeshBasicMaterial({ map: waterMap, color: '#f0f6f8', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    water: new THREE.MeshBasicMaterial({ map: waterMap, color: '#f0f6f8', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     waterBody: new THREE.MeshBasicMaterial({ map: depthMap, transparent: true, opacity: 0.84, depthWrite: false }),
     poolFloor: new THREE.MeshBasicMaterial({ color: '#5f9fc4' }),
-    poolGlass: new THREE.MeshBasicMaterial({ color: '#eaf4f8', transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }),
+    poolGlass: new THREE.MeshBasicMaterial({ color: '#eaf4f8', transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }),
     poolLine: new THREE.MeshBasicMaterial({ color: '#f6f7f1' }),
-    glint: new THREE.MeshBasicMaterial({ map: glintMap, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }),
+    glint: new THREE.MeshBasicMaterial({ map: glintMap, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true }),
     shadow: new THREE.MeshBasicMaterial({ map: shadow, transparent: true, depthWrite: false }),
     tower: new THREE.MeshBasicMaterial({ map: glassTower }),
     concrete: new THREE.MeshBasicMaterial({ map: concreteBlock }),
@@ -246,10 +250,7 @@ export function createLuxury({ scene, plane, panel, reduced = false, shadowSize 
   for (let i = 0; i < 46; i++) { const h = 1.2 + rnd() * 4.2; horizon.box('cityFar', 1.6 + rnd() * 2.4, h, 1.5, (i - 22.5) * 6.2 + rnd() * 3, h / 2 - 1.5, -118 - rnd() * 8); }
   horizon.add('haze', new THREE.PlaneGeometry(520, 16), 0, 5.6, -112);
 
-  for (const [x, z, w, d, h, kind] of [
-    [13.6, -36, 10.5, 10.5, 44, 'tower'], [27, -31, 8, 8, 27, 'tower'],
-    [-5.5, -40, 5, 5, 20, 'apartment'], [-30, -30, 11, 9, 8.5, 'concrete'], [-17, -44, 7, 7, 9.5, 'tower'],
-  ]) {
+  for (const [x, z, w, d, h, kind] of TOWERS) {
     horizon.box(kind, w, h, d, x, h / 2 - 1.5, z);
     if (kind === 'tower' && h > 24) {
       horizon.box('tower', w * 0.74, h * 0.16, d * 0.74, x, h - 1.5 + h * 0.08, z);
@@ -347,5 +348,11 @@ export function createLuxury({ scene, plane, panel, reduced = false, shadowSize 
   }
 
   const spots = () => models.map(m => ({ id: m.id, x: m.root.position.x, z: m.root.position.z, scale: m.root.scale.x }));
-  return { group, update, pool: POOL, places: spots, growing: () => models.some(m => m.born < 1), active: () => active, inspect: () => ({ ...state, rendered: models.map(m => m.id), storageOK }) };
+
+  const box3 = new THREE.Box3();
+  const masses = () => [
+    ...TOWERS.map(([x, z, w, d, h, kind]) => ({ min: [x - w / 2, -1.5, z - d / 2], max: [x + w / 2, (kind === 'tower' && h > 24 ? h * 1.16 : h) - 1.5, z + d / 2], dark: kind === 'tower' })),
+    ...models.map(m => { box3.setFromObject(m.root); return { min: box3.min.toArray(), max: box3.max.toArray(), dark: true }; }),
+  ];
+  return { group, update, sun, masses, pool: POOL, places: spots, growing: () => models.some(m => m.born < 1), active: () => active, inspect: () => ({ ...state, rendered: models.map(m => m.id), storageOK }) };
 }

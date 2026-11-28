@@ -7,6 +7,7 @@ import { createCodes } from './geometry.js';
 import { createAnamorph, letterAtlas } from './anamorph.js';
 import { createStrandWords } from './strand-words.js';
 import { createDust } from './dust.js';
+import { createPace } from '../pace.js';
 
 const GAP = 14;
 const HOLD = 4.2;
@@ -411,6 +412,8 @@ function stepThread(dt) {
   bend.y += (to - bend.y) * Math.min(1, dt * 6);
   const out = 6 + rhythm.swells[2].level * 2.5, wide = 24 + rhythm.swells[1].level * 6;
   setStyle(threadHere, 'transform', `translate(${(-out).toFixed(1)}px, ${bend.y.toFixed(1)}px)`);
+
+  if (pace.level >= 2 && (bend.tick = (bend.tick || 0) + 1) % 3) return;
   let d = '';
   for (let y = bend.top - 10; y <= bend.bottom + 10; y += 5) { const t = (y - bend.y) / wide; d += `${d ? 'L' : 'M'}${(20 - out * Math.exp(-t * t)).toFixed(1)} ${y.toFixed(0)}`; }
   if (d !== bend.d) { bend.d = d; threadPath.setAttribute('d', d); threadGlow.setAttribute('d', d); }
@@ -1126,9 +1129,11 @@ const TONES = {
 const mood = { amt: 0, a: [1, 1, 1], b: [1, 1, 1] };
 let toneKey = '';
 
-const step16 = x => Math.round(x * 16) / 16;
+const step16 = x => Math.round(x * 16) / 16, step8 = x => Math.round(x * 8) / 8;
+
+const onScreen = st => Math.abs(st.i - current) <= 1;
 function stepColour() {
-  const m = step16(modeValue);
+  const m = step8(modeValue);
   const base = { ink: mix3(TONES.shadow.ink, TONES.crystal.ink, m), accent: mix3(TONES.shadow.accent, TONES.crystal.accent, m), gold: mix3(TONES.shadow.gold, TONES.crystal.gold, m) };
   const c = calm * 0.7 * (1 - insightV), n = Math.min(1, insightV), cq = step16(c), nq = step16(n);
   const ink = mix3(mix3(base.ink, TONES.calm.ink, cq), TONES.insight.ink, nq * 0.8);
@@ -1136,8 +1141,11 @@ function stepColour() {
   const w = n / (n + calm + 0.001);
   mood.amt = Math.max(calm * 0.5, n * 0.8);
   mood.a = rgb(mix3(TONES.calm.a, TONES.insight.a, w)); mood.b = rgb(mix3(TONES.calm.b, TONES.insight.b, w));
-  const key = `${css3(ink)}|${css3(accent)}|${css3(base.gold)}`;
+  const key = `${css3(base.ink)}|${css3(base.accent)}|${css3(base.gold)}`;
   if (key !== toneKey) { toneKey = key; const [i, a2, g] = key.split('|'); body.style.setProperty('--ink', i); body.style.setProperty('--accent', a2); body.style.setProperty('--gold', g); }
+  const inkNow = css3(ink), accentNow = css3(accent);
+  for (const st of stations) if (Math.abs(st.i - current) <= 1 || st.fade > 0.01) { setVar(st.el, '--ink', inkNow); setVar(st.el, '--accent', accentNow); }
+  setVar(railEl, '--ink', inkNow); setVar(railEl, '--accent', accentNow);
 }
 
 const showBtn = make('button', 'show-toggle', body); showBtn.type = 'button';
@@ -1245,7 +1253,7 @@ function stageStep(d) {
   const next = d > 0 ? stageOrder.find(st => stagePos(st) > s + 0.04) : [...stageOrder].reverse().find(st => stagePos(st) < s - 0.04);
   return next || null;
 }
-let stepsLabeledAt = -1;
+let stepsLabeledAt = -1, stepsLabeledT = 0;
 function goStage(st) { if (!st) return; if (st[0] === 'plane' || !depth) travelTo(st[1]); else travelToPocket(st[1]); }
 const stepUp = make('button', 'rail-step rail-up', railEl), stepDown = make('button', 'rail-step rail-down', railEl);
 railEl.prepend(stepUp);
@@ -1316,18 +1324,20 @@ for (const st of stations) st.mode = st.modeGoal = modeValue;
 
 let time = 0, last = performance.now(), fall = 0, lastS = 0, glide = -1;
 
-const pace = { sum: 0, n: 0, level: Number(probe.get('lite') || 0) };
-function setLevel(level) {
-  pace.level = level; body.classList.toggle('lite', level >= 1);
-  if (renderer) { renderer.setPixelRatio(level >= 2 ? 0.75 : Math.min(devicePixelRatio || 1, level >= 1 ? 1 : 1.5)); renderer.setSize(vw(), vh()); sizeStrands(); }
+const pace = createPace({ page: 'castle', onChange: () => setLevel() });
+function setLevel() {
+  const level = pace.level;
+  body.classList.toggle('lite', level >= 2);
+  if (renderer) { renderer.setPixelRatio(level >= 3 ? 0.75 : Math.min(devicePixelRatio || 1, [1.5, 1.15, 1][level])); renderer.setSize(vw(), vh()); sizeStrands(); }
 }
+const fpsNote = { sum: 0, n: 0 };
 function watchPace(rawDt) {
-  if (rawDt > 0.5) return;
-  pace.sum += rawDt; pace.n++;
-  if (pace.n < 150) return;
-  const avg = pace.sum / pace.n; pace.sum = 0; pace.n = 0;
-  if (probe.get('fps')) titleBtn.textContent = `${drawnWith} · ${(avg * 1000).toFixed(1)} ms a frame · ${Math.round(1 / avg)} fps · level ${pace.level}`;
-  if (avg > 0.03 && pace.level < 2) setLevel(pace.level + 1);
+  pace.frame(rawDt * 1000);
+  if (!probe.get('fps') || rawDt > 0.5) return;
+  fpsNote.sum += rawDt; fpsNote.n++;
+  if (fpsNote.n < 60) return;
+  const avg = fpsNote.sum / fpsNote.n; fpsNote.sum = 0; fpsNote.n = 0;
+  titleBtn.textContent = `${drawnWith} · ${(avg * 1000).toFixed(1)} ms a frame · ${Math.round(1 / avg)} fps · level ${pace.level}`;
 }
 const camTarget = new THREE.Vector3();
 
@@ -1412,7 +1422,7 @@ function frame(now) {
   }
   traceStage('plane change');
 
-  if (Math.abs(stageNow() - stepsLabeledAt) > 0.03) { stepsLabeledAt = stageNow(); labelSteps(); }
+  if (Math.abs(stageNow() - stepsLabeledAt) > 0.03 && now - stepsLabeledT > 250) { stepsLabeledAt = stageNow(); stepsLabeledT = now; labelSteps(); }
   if (next !== current || !placeKey) {
     current = next;
     body.dataset.station = stations[current].id;
@@ -1429,7 +1439,9 @@ function frame(now) {
   setStyle(fieldCalm, 'opacity', calm.toFixed(2));
   setStyle(fieldInsight, 'opacity', insightV.toFixed(2));
 
-  if (byId.glyphic.fade > 0.01 || !depth) { [...breathing.children].forEach((g, i) => setVar(g, '--breath', rhythm.swells[i].level.toFixed(2))); setVar(breathing, '--energy', rhythm.energy.toFixed(2)); }
+  setStyle(fieldCalm, 'visibility', calm < 0.005 ? 'hidden' : 'visible'); setStyle(fieldInsight, 'visibility', insightV < 0.005 ? 'hidden' : 'visible');
+
+  if (byId.glyphic.fade > 0.01 || (!depth && onScreen(byId.glyphic))) { [...breathing.children].forEach((g, i) => setVar(g, '--breath', rhythm.swells[i].level.toFixed(2))); setVar(breathing, '--energy', rhythm.energy.toFixed(2)); }
 
   traceStage('colour + tab curve');
   stepColour(); stepThread(dt);
@@ -1480,7 +1492,7 @@ function frame(now) {
   if (dust) dust.update({ camera, dt: rhythm.paused ? 0 : dt, time, tintA: rgb(TONES.shadow.gold), tintB: [SHARED.uHaze.value.x, SHARED.uHaze.value.y, SHARED.uHaze.value.z] });
   traceStage('codes, legend, glyph buttons');
 
-  if (byId['spiritual-codes'].fade > 0.01 || !depth) codes.update({ dt: rhythm.paused ? 0 : dt, breath, phase: rhythm.phase, energy: rhythm.energy, calm, insight: insightV });
+  if (byId['spiritual-codes'].fade > 0.01 || (!depth && onScreen(byId['spiritual-codes']))) codes.update({ dt: rhythm.paused ? 0 : dt, breath, phase: rhythm.phase, energy: rhythm.energy, calm, insight: insightV });
   if (anamorph) {
     const rel = camera.position.z - (astraSt.z + HOLD);
     anamorph.update(smooth(-9, -1.5, rel) * (1 - smooth(9, 15, rel)), time);
@@ -1505,7 +1517,7 @@ function frame(now) {
   traceStage('3D render');
   if (renderer) renderer.render(scene, camera);
 
-  if (glow && pace.level === 0) glow.render(scene, camera, { gain: 0.8 + rhythm.energy * 0.5 + insightV * 0.5, wide: 0.55 + rhythm.energy * 0.4 + insightV * 0.6, split: 0.004 + modeValue * 0.022 + Math.min(fall, 3) * 0.004 },
+  if (glow && pace.level <= 1) glow.render(scene, camera, { gain: 0.8 + rhythm.energy * 0.5 + insightV * 0.5, wide: 0.55 + rhythm.energy * 0.4 + insightV * 0.6, split: 0.004 + modeValue * 0.022 + Math.min(fall, 3) * 0.004 },
     () => { SHARED.uThick.value *= 3; for (const f of glowForms) if (f.group.visible) f.uniforms.uPointScale.value *= 0.25; },
     () => { SHARED.uThick.value /= 3; for (const f of glowForms) if (f.group.visible) f.uniforms.uPointScale.value *= 4; });
   traceStage('text render');
@@ -1524,7 +1536,7 @@ requestAnimationFrame(land);
 const begin = () => { land(); setTimeout(() => { land(); started = true; }, 120); };
 if (document.readyState === 'complete') begin(); else addEventListener('load', begin);
 addEventListener('resize', showPlace);
-if (pace.level) setLevel(pace.level);
+if (pace.level) setLevel();
 body.classList.add('ready');
 requestAnimationFrame(frame);
 

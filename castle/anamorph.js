@@ -33,7 +33,7 @@ export function createAnamorph({ sentence, dust, texSpace, colorSpace, seed = 20
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 12), 3));
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setIndex(new THREE.BufferAttribute(index, 1));
-    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true }));
     m.material.color.setHex(hex, colorSpace);
     m.frustumCulled = false;
     return m;

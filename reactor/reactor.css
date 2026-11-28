@@ -16,6 +16,10 @@
 html { background: var(--bg); }
 body.reactor { margin: 0; min-height: 100vh; min-height: 100svh; background: var(--bg); color: var(--ink); font-family: var(--serif); overflow-x: hidden; }
 #ground, #storm { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+#haze { position: fixed; left: 0; top: 0; z-index: 0; display: block; pointer-events: none; }
+#glow, #ember { position: fixed; left: 0; top: 0; z-index: 0; pointer-events: none; border-radius: 50%; transform-origin: 50% 50%; will-change: transform, opacity; }
+#ember { width: 300px; height: 300px; }
+#ember[hidden] { display: none; }
 #ground { z-index: 0; }
 #storm { z-index: 1; pointer-events: none; }
 #reactor { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(300px, 500px) minmax(0, 1fr); column-gap: clamp(28px, 4vw, 72px);
@@ -33,18 +37,21 @@ body.reactor { margin: 0; min-height: 100vh; min-height: 100svh; background: var
 .glyphs-line { margin: 12px 0 6px; font-size: 15px; line-height: 1.5; color: var(--dim); }
 .glyphs-line strong { font-weight: normal; color: var(--ink); }
 .glyphs { display: grid; gap: 2px; }
-.glyph { --beat: 0; --c: var(--violet); display: grid; grid-template-columns: 46px 1fr; align-items: baseline; gap: 0 6px; width: 100%; min-height: 44px; padding: 8px 10px 8px 4px;
-  border: 0; border-left: 1px solid color-mix(in srgb, var(--c) calc(18% + var(--beat) * 40%), transparent); background: none; color: var(--ink); text-align: left; cursor: pointer;
+.glyph { --beat: 0; --c: var(--violet); position: relative; display: grid; grid-template-columns: 46px 1fr; align-items: baseline; gap: 0 6px; width: 100%; min-height: 44px; padding: 8px 10px 8px 4px;
+  border: 0; border-left: 1px solid transparent; background: none; color: var(--ink); text-align: left; cursor: pointer;
   font: 15px/1.45 var(--serif); text-shadow: var(--legible); transition: color 0.2s linear, background-color 0.3s linear; }
 .glyph[data-glyph="☍"] { --c: var(--glint); }
 .glyph[data-glyph="❖"] { --c: var(--sky); }
-.glyph .g { justify-self: center; font: 28px/1 var(--glyphs); color: var(--c);
-  text-shadow: 0 0 calc(4px + var(--beat) * 18px) color-mix(in srgb, var(--c) calc(30% + var(--beat) * 60%), transparent), var(--legible); }
+.glyph::before { content: ""; position: absolute; left: -1px; top: 0; bottom: 0; width: 1px; background: var(--c); opacity: calc(0.18 + var(--beat) * 0.4); will-change: opacity; pointer-events: none; }
+.glyph .g { position: relative; justify-self: center; font: 28px/1 var(--glyphs); color: var(--c);
+  text-shadow: 0 0 4px color-mix(in srgb, var(--c) 30%, transparent), var(--legible); }
+.glyph .g::after { content: attr(data-g); position: absolute; left: 0; top: 0; color: transparent; text-shadow: 0 0 22px color-mix(in srgb, var(--c) 90%, transparent); opacity: var(--beat); will-change: opacity; pointer-events: none; }
 .glyph .glyph-line { color: color-mix(in srgb, var(--ink) 82%, transparent); }
 .glyph em { color: var(--c); }
 .glyph:hover .glyph-line, .glyph:focus-visible .glyph-line { color: var(--ink); }
 .glyph:focus-visible { outline: 1px solid color-mix(in srgb, var(--c) 70%, transparent); outline-offset: 2px; }
-.glyph[aria-pressed="true"] { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 14%, transparent), transparent 80%); border-left-color: var(--c); }
+.glyph[aria-pressed="true"] { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 14%, transparent), transparent 80%); }
+.glyph[aria-pressed="true"]::before { opacity: 1; }
 .glyph[aria-pressed="true"] .glyph-line { color: var(--ink); }
 .engine { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 14px 0 0; min-height: 44px; font-size: 14px; color: var(--dim); }
 .engine-arrow { color: var(--gold); }

@@ -3,6 +3,7 @@ import { FIELDS, clamp, shapePoint } from './fields.js';
 import { Rhythm } from './castle/rhythm.js';
 import { Threads, SHARED, STRANDS, SAMPLES } from './castle/threads.js';
 import { createGlow } from './castle/glow.js';
+import { createPace, paceRatio } from './pace.js';
 
 const TAU = Math.PI * 2, EYE = 4.2;
 const seeded = index => { const n = Math.sin(index * 127.1 + 311.7) * 43758.5453; return n - Math.floor(n); };
@@ -54,7 +55,8 @@ export class Sculpture {
     });
     this.glyphHits = [];
     this.glow = reduced ? null : createGlow(this.renderer);
-    this.slow = { sum: 0, n: 0 };
+
+    this.pace = createPace({ page: 'front', onChange: () => this.resize() });
     this.at = new THREE.Vector3(); this.near = new THREE.Vector3();
 
     this.bind();
@@ -88,7 +90,7 @@ export class Sculpture {
     const rect = this.canvas.getBoundingClientRect();
     this.width = Math.max(1, rect.width);
     this.height = Math.max(1, rect.height);
-    this.dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    this.dpr = paceRatio(this.pace.level);
     this.size(this.dpr);
     this.dirty = true;
   }
@@ -217,6 +219,7 @@ export class Sculpture {
     this.raf = requestAnimationFrame(this.tick);
     if (document.hidden || this.suspended) { this.lastFrame = now; return; }
     const dt = Math.min(.065, (now - (this.lastFrame || now)) / 1000);
+    if (this.lastFrame && !this.paused) this.pace.frame(now - this.lastFrame);
     this.lastFrame = now;
     if (this.paused && !this.dirty) return;
     if (!this.paused) {
@@ -227,8 +230,6 @@ export class Sculpture {
       this.breath = this.rhythm.update(dt, this.time, now);
       if (Math.abs(this.breath - before) > .0005) this.opening = this.breath > before;
       this.phase = this.rhythm.phase;
-
-      if (this.glow) { this.slow.sum += dt; if (++this.slow.n >= 120) { if (this.slow.sum / this.slow.n > .028) this.glow = null; this.slow = { sum: 0, n: 0 }; } }
     }
 
     const blend = this.paused ? 1 : 1 - Math.exp(-dt * 2.7);
@@ -283,7 +284,7 @@ export class Sculpture {
     renderer.setRenderTarget(null);
     renderer.render(this.scene, camera);
 
-    if (this.glow) this.glow.render(this.scene, camera, { gain: .75 + this.rhythm.energy * .5, wide: .5 + this.rhythm.energy * .45, split: .004 },
+    if (this.glow && this.pace.level <= 1) this.glow.render(this.scene, camera, { gain: .75 + this.rhythm.energy * .5, wide: .5 + this.rhythm.energy * .45, split: .004 },
       () => { this.scene.background = null; for (const m of this.marks) m.sprite.visible = false; SHARED.uThick.value *= 3; threads.uniforms.uPointScale.value *= .25; },
       () => { this.scene.background = this.plateTexture; for (const m of this.marks) m.sprite.visible = true; SHARED.uThick.value /= 3; threads.uniforms.uPointScale.value *= 4; });
   }

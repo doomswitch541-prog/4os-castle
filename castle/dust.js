@@ -20,7 +20,7 @@ export function createDust({ text, atlas, count = 340, seed = 4 }) {
   geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geometry.setIndex(new THREE.BufferAttribute(index, 1));
-  const lines = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: atlas.tex, vertexColors: true, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  const lines = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: atlas.tex, vertexColors: true, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true }));
   lines.frustumCulled = false;
   let lastZ = null, speed = 0;
   const R = new THREE.Vector3(), U = new THREE.Vector3();
