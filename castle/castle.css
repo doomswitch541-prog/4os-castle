@@ -258,6 +258,24 @@ body.sheet-open .sheet { transform: translate(-50%, var(--drag)); }
 .show-toggle:hover, .show-toggle:focus-visible, .show-toggle[aria-pressed="true"] { outline: none; box-shadow: 0 0 0 1px var(--gold), 0 0 20px color-mix(in srgb, var(--gold) 40%, transparent); }
 .show-meter { position: fixed; z-index: 8; top: calc(61px + env(safe-area-inset-top)); right: 74px; font: 13px/1.4 "DejaVu Sans Mono", ui-monospace, monospace; color: var(--dim); font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 0 6px #000; }
 @media (max-width: 760px) { .show-meter { top: calc(98px + env(safe-area-inset-top)); right: 14px; font-size: 11px; } .show-toggle { right: 10px; } }
+/* The cue: a gold light runs a short thread into the play button; the ring answers when it lands. */
+.show-cue { position: fixed; z-index: 7; top: calc(48px + env(safe-area-inset-top)); right: 62px; width: 72px; height: 44px; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.7s ease, visibility 0s linear 0.7s; }
+body.cue .show-cue { opacity: 1; visibility: visible; transition: opacity 1.6s ease 0.8s, visibility 0s; }
+.show-cue svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.show-cue path { fill: none; stroke: url(#show-cue-fade); stroke-width: 1.2; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.show-cue stop { stop-color: var(--gold); stop-opacity: 0; }
+.show-cue stop + stop { stop-opacity: 0.75; }
+body.cue .show-cue path { animation: show-cue-draw 1.8s cubic-bezier(0.3, 0, 0.2, 1) 0.8s forwards; }
+.show-cue i { position: absolute; left: 0; top: 0; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #fff6dc; box-shadow: 0 0 6px 1px var(--gold), 0 0 14px var(--gold); offset-path: path('M2 40 C 26 39, 50 32, 71 22'); offset-rotate: 0deg; opacity: 0; }
+body.cue .show-cue i { animation: show-cue-run 3.6s cubic-bezier(0.45, 0, 0.3, 1) 2.4s infinite; }
+body.cue .show-toggle::after { content: ""; position: absolute; inset: -1px; border-radius: 50%; border: 1px solid var(--gold); opacity: 0; pointer-events: none; animation: show-cue-ring 3.6s cubic-bezier(0.2, 0.6, 0.3, 1) 2.4s infinite; }
+@keyframes show-cue-draw { to { stroke-dashoffset: 0; } }
+@keyframes show-cue-run { 0% { offset-distance: 0%; opacity: 0; } 12% { opacity: 1; } 62% { offset-distance: 100%; opacity: 1; } 70%, 100% { offset-distance: 100%; opacity: 0; } }
+@keyframes show-cue-ring { 0%, 60% { transform: scale(1); opacity: 0; } 64% { opacity: 0.8; } 100% { transform: scale(1.6); opacity: 0; } }
+@media (max-width: 760px) { .show-cue { right: 54px; } }
+/* On a wide screen the same thread runs two and a half times longer, so it reads across a desktop. */
+@media (min-width: 761px) { .show-cue { top: calc(15px + env(safe-area-inset-top)); width: 180px; height: 110px; } .show-cue path { stroke-width: 0.5; } .show-cue i { width: 6px; height: 6px; margin: -3px 0 0 -3px; offset-path: path('M5 100 C 65 97.5, 125 80, 177.5 55'); } }
+@media (prefers-reduced-motion: reduce) { body.cue .show-cue path { animation: none; stroke-dashoffset: 0; } body.cue .show-cue i { animation: none; offset-distance: 100%; opacity: 1; } body.cue .show-toggle::after { animation: none; opacity: 0.5; } }
 .anchor.shown { will-change: transform; }
 body.lite .sheet { -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.01) 45%), rgba(10, 8, 18, 0.92); }
 body.lite .codes, body.lite .fractal { filter: none; }
