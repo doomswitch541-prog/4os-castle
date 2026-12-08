@@ -1,0 +1,8 @@
+/* The Parrish sky, shared by every page: deep cobalt at the very top, a luminous blue twilight band under it,
+   both easing down into the black over a long tail, the soft, radial way the castle's calm blue already does.
+   sky.js holds the same two layers for the pages whose backgrounds are canvases (the front door, the Reactor). */
+:root {
+  --parrish-sky:
+    radial-gradient(130% 60% at 50% 0%, rgba(4, 32, 119, 1) 0%, rgba(4, 32, 119, 0.96) 20%, rgba(4, 32, 119, 0.85) 35%, rgba(4, 32, 119, 0.62) 50%, rgba(4, 32, 119, 0.42) 62%, rgba(4, 32, 119, 0.24) 74%, rgba(4, 32, 119, 0.1) 85%, rgba(4, 32, 119, 0.03) 94%, rgba(4, 32, 119, 0) 100%),
+    radial-gradient(150% 36% at 50% 20%, rgba(16, 110, 215, 0.48) 0%, rgba(16, 110, 215, 0.42) 25%, rgba(16, 110, 215, 0.28) 45%, rgba(16, 110, 215, 0.17) 60%, rgba(16, 110, 215, 0.08) 75%, rgba(16, 110, 215, 0.025) 88%, rgba(16, 110, 215, 0) 100%);
+}

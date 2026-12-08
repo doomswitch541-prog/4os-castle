@@ -7,7 +7,7 @@ html, body.luxury { margin: 0; height: 100%; background: #03192B; overflow: hidd
   radial-gradient(ellipse 30% 26% at 57% 20%, #f6f7f1 0, #f6f7f1cc 34%, #f6f7f100 100%),
   radial-gradient(ellipse 46% 30% at 66% 30%, #eef0ebcc 0, #eef0eb00 100%),
   radial-gradient(ellipse 34% 20% at 40% 26%, #dde2e2aa 0, #dde2e200 100%),
-  linear-gradient(#8fa3b5 0, #a2aaad 38%, #b9c2c6 62%, #cbd2cc 100%); }
+  linear-gradient(#042077 0, #0d4fbf 16%, #3f86d0 34%, #8fb0c9 52%, #b9c2c6 68%, #cbd2cc 100%); }
 .luxury-sky[hidden] { display: none; }
 .luxury-ui { position: fixed; inset: 128px 7vw 72px 5vw; z-index: 4; pointer-events: none; display: flex; flex-direction: column; justify-content: flex-end; }
 .luxury-ui[hidden] { display: none; }
