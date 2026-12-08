@@ -84,12 +84,6 @@ export function createMap({ data, button, here, words }) {
     if (hash) {
       const exact = places.findIndex(p => p.href === here + hash);
       if (exact >= 0) return exact;
-      const m = /^#(original|plane):(\d+)$/.exec(hash);
-      if (here === '/prompts' && m) {
-        let best = -1;
-        places.forEach((p, i) => { if (p.kind !== 'area') return; const [k, n] = p.href.split('#')[1].split(':'); if (k === m[1] && Number(n) <= Number(m[2])) best = i; });
-        if (best >= 0) return best;
-      }
     }
     return Math.max(0, places.findIndex(p => p.kind === 'page' && p.href === here));
   }
