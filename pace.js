@@ -83,7 +83,6 @@ export function createPace({ page, onChange, sharpFrom = CAPS[0] } = {}) {
     const budget = Math.max(screen, FLOOR_MS);
     // The castle's rule for stepping lighter: under ~42 fps on average, or one frame in five over 42 ms.
     const slow = avg > 23.5 || share > 0.2;
-    const over = slow || avg > budget * 1.3;
     const holds = !slow && avg <= budget * 1.15;
     const clean = !slow && longs === 0 && avg <= Math.min(budget * 1.15, 19);
 
@@ -102,7 +101,7 @@ export function createPace({ page, onChange, sharpFrom = CAPS[0] } = {}) {
     }
 
     // Extra sharpness goes first, one step at a time, before anything the castle draws.
-    if (sharp && over) {
+    if (sharp && !holds) {
       cleanRuns = 0;
       if (++overRuns < 2 && avg <= 40) return;
       overRuns = 0; climbing = false;
