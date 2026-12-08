@@ -1325,11 +1325,14 @@ for (const st of stations) st.mode = st.modeGoal = modeValue;
 let time = 0, last = performance.now(), fall = 0, lastS = 0, glide = -1;
 
 const pace = createPace({ page: 'castle', onChange: () => setLevel() });
+const CASTLE_CAPS = [1.5, 1.15, 1, 0.75];
 function setLevel() {
   const level = pace.level;
   body.classList.toggle('lite', level >= 2);
-  if (renderer) { renderer.setPixelRatio(level >= 3 ? 0.75 : Math.min(devicePixelRatio || 1, [1.5, 1.15, 1][level])); renderer.setSize(vw(), vh()); sizeStrands(); }
+  if (renderer) { renderer.setPixelRatio(pace.ratio(CASTLE_CAPS)); renderer.setSize(vw(), vh()); sizeStrands(); }
 }
+// Full sharpness is held under a pixel budget, so a resize can change the ratio too.
+addEventListener('resize', () => { if (renderer && pace.sharp && Math.abs(pace.ratio(CASTLE_CAPS) - renderer.getPixelRatio()) > 0.01) setLevel(); });
 const fpsNote = { sum: 0, n: 0 };
 function watchPace(rawDt) {
   pace.frame(rawDt * 1000);
@@ -1536,7 +1539,7 @@ requestAnimationFrame(land);
 const begin = () => { land(); setTimeout(() => { land(); started = true; }, 120); };
 if (document.readyState === 'complete') begin(); else addEventListener('load', begin);
 addEventListener('resize', showPlace);
-if (pace.level) setLevel();
+if (pace.level || pace.sharp) setLevel();
 body.classList.add('ready');
 requestAnimationFrame(frame);
 

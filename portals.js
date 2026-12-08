@@ -3,7 +3,7 @@ import { Recorder, cleanTrace, replay, CHANNEL_GLYPHS } from './portals/trace.js
 import { buildForm } from './portals/form.js';
 import { drawForm, drawChannel, fractalOf } from './portals/draw.js';
 import { accessRecord, writeAccess } from './portals/access.js';
-import { createPace, paceRatio } from './pace.js';
+import { createPace } from './pace.js';
 
 const VIEW_KEY = '4os-castle:journal-view:v1';
 const $ = id => document.getElementById(id);
@@ -20,7 +20,7 @@ const words = $('words'), entryPanel = $('entry'), resonator = $('resonator');
 
 const canvas3d = document.createElement('canvas'); canvas3d.id = 'garden'; canvas3d.setAttribute('aria-hidden', 'true'); canvas.before(canvas3d);
 let garden = null, gardenItems = [];
-import('./portals/garden.js').then(m => { garden = m.createGarden(canvas3d); if (garden) { garden.resize(W, H, paceRatio(pace.level)); body.classList.add('garden'); dirty = true; wake(); } }).catch(() => {   });
+import('./portals/garden.js').then(m => { garden = m.createGarden(canvas3d); if (garden) { garden.resize(W, H, pace.ratio()); body.classList.add('garden'); dirty = true; wake(); } }).catch(() => {   });
 let W = 0, H = 0, dpr = 1;
 
 const pace = createPace({ page: 'portals', onChange: () => { resize(); dirty = true; } });
@@ -234,9 +234,9 @@ const toScreen = (x, y) => ({ x: cam.ax + (x - cam.x) * cam.s, y: cam.ay + (y - 
 
 function resize() {
   const box = main.getBoundingClientRect();
-  W = box.width; H = box.height; dpr = paceRatio(pace.level, [2, 1.5, 1.25, 1]);
+  W = box.width; H = box.height; dpr = pace.ratio([2, 1.5, 1.25, 1]);
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-  garden?.resize(W, H, paceRatio(pace.level));
+  garden?.resize(W, H, pace.ratio());
   retarget();
 }
 function spriteOf(it, q = spriteQ) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createLuxury, DECK } from './luxury.js';
-import { createPace, paceRatio } from '../pace.js';
+import { createPace } from '../pace.js';
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const coarse = matchMedia('(pointer: coarse)').matches;
@@ -30,7 +30,7 @@ if (!renderer) {
   let w = 0, h = 0;
   function size() {
     w = document.documentElement.clientWidth || innerWidth; h = innerHeight;
-    renderer.setPixelRatio(probe.get('px') ? Math.min(devicePixelRatio || 1, Number(probe.get('px'))) : paceRatio(pace.level)); renderer.setSize(w, h, false);
+    renderer.setPixelRatio(probe.get('px') ? Math.min(devicePixelRatio || 1, Number(probe.get('px'))) : pace.ratio()); renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.fov = w / h < 0.8 ? 68 : 46;
     camera.updateProjectionMatrix();
   }
