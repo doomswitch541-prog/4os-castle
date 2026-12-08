@@ -1,4 +1,4 @@
-import { createPace, paceRatio } from '../pace.js';
+import { createPace } from '../pace.js';
 const GLYPHS = ['♇', '☍', '❖'];
 const STORE = '4os-castle:reactor:v1';
 const MAX_PULSES = 120, ANSWER_MAX = 6000, WORDS_MAX = 4000;
@@ -45,8 +45,9 @@ function rng(seed) { let a = seed >>> 0 || 1; return () => { a ^= a << 13; a >>>
 const ground = $('ground'), storm = $('storm');
 const gx = ground.getContext('2d'), sx = storm.getContext('2d');
 
-const pace = createPace({ page: 'reactor', onChange: () => { DPR = paceRatio(pace.level, [2, 1.5, 1.25, 1]); clearSprites(); measure(); } });
-let DPR = paceRatio(pace.level, [2, 1.5, 1.25, 1]);
+const REACTOR_CAPS = [2, 1.5, 1.25, 1];
+const pace = createPace({ page: 'reactor', sharpFrom: REACTOR_CAPS[0], onChange: () => { DPR = pace.ratio(REACTOR_CAPS); clearSprites(); measure(); } });
+let DPR = pace.ratio(REACTOR_CAPS);
 const TEX = 12;
 const tex = document.createElement('canvas'), tx = tex.getContext('2d');
 
@@ -92,7 +93,8 @@ function measureBoxes() {
   if (left !== fieldLeft) { fieldLeft = left; settledDirty = wallDirty = true; }
   for (const g of GLYPHS) { const r = buttons[g].querySelector('.g').getBoundingClientRect(); buttonAt[g] = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
 }
-addEventListener('resize', measure);
+// Full sharpness is held under a pixel budget, so a resize can change the ratio too.
+addEventListener('resize', () => { const r = pace.ratio(REACTOR_CAPS); if (r !== DPR) { DPR = r; clearSprites(); } measure(); });
 addEventListener('scroll', () => { needMeasure = true; }, { passive: true });
 new ResizeObserver(() => { needMeasure = true; }).observe(els.field);
 

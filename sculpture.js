@@ -3,7 +3,7 @@ import { FIELDS, clamp, shapePoint } from './fields.js';
 import { Rhythm } from './castle/rhythm.js';
 import { Threads, SHARED, STRANDS, SAMPLES } from './castle/threads.js';
 import { createGlow } from './castle/glow.js';
-import { createPace, paceRatio } from './pace.js';
+import { createPace } from './pace.js';
 
 const TAU = Math.PI * 2, EYE = 4.2;
 const seeded = index => { const n = Math.sin(index * 127.1 + 311.7) * 43758.5453; return n - Math.floor(n); };
@@ -90,7 +90,7 @@ export class Sculpture {
     const rect = this.canvas.getBoundingClientRect();
     this.width = Math.max(1, rect.width);
     this.height = Math.max(1, rect.height);
-    this.dpr = paceRatio(this.pace.level);
+    this.dpr = this.pace.ratio();
     this.size(this.dpr);
     this.dirty = true;
   }
