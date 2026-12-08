@@ -1165,7 +1165,8 @@ showBtn.setAttribute('aria-label', 'FOR USERS TO JOURNEY'); showBtn.setAttribute
 const showMeter = make('span', 'show-meter', body); showMeter.setAttribute('aria-hidden', 'true');
 // The cue: a gold light runs a short thread into ▶ and the ring answers when it lands, until the first play or the first move.
 const showCue = make('span', 'show-cue', body); showCue.setAttribute('aria-hidden', 'true');
-showCue.innerHTML = '<svg viewBox="0 0 72 44" focusable="false"><defs><linearGradient id="show-cue-fade" gradientUnits="userSpaceOnUse" x1="2" y1="0" x2="71" y2="0"><stop offset="0"/><stop offset="1"/></linearGradient></defs><path pathLength="1" d="M2 40 C 26 39, 50 32, 71 22"/></svg><i></i>';
+showCue.innerHTML = '<svg viewBox="0 0 72 60" focusable="false"><defs><linearGradient id="show-cue-fade" gradientUnits="userSpaceOnUse" x1="2" y1="0" x2="71" y2="0"><stop offset="0"/><stop offset="1"/></linearGradient></defs><path pathLength="1" d="M2 54 C 26 52, 50 36, 71 22"/></svg><i></i><b><span class="on-click">click here</span><span class="on-tap">tap here</span></b>';
+showCue.querySelector('b').addEventListener('click', () => { if (!show.on) startShow(); });
 const dropCue = () => body.classList.remove('cue');
 for (const type of ['pointerdown', 'wheel', 'keydown', 'touchstart']) addEventListener(type, dropCue, { passive: true });
 const show = { on: false, i: 0, phase: '', until: 0, since: 0, n: 0, sum: 0, worst: 0, slow: 0, frames: 0, done: false, lit: null };
@@ -1199,14 +1200,18 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !pacePanel.hidden) 
 addEventListener('pointerdown', e => { if (!pacePanel.hidden && !e.target.closest?.('.show-pace, .show-pace-panel')) { pacePanel.hidden = true; paceBtn.setAttribute('aria-expanded', 'false'); } });
 
 const showWait = ms => vary(ms) / pace2();
-// The show's moves glide: one ease with no acceleration at either end, from where the camera is to the next stop.
-const showFlight = () => {
+// Turns the flight travelTo just made into a glide: one ease with no acceleration at either end, from where the camera is to the stop.
+function glideFlight(rate = 1) {
   if (!flight || !depth) return;
   const from = sigmaOf(flight.from), to = sigmaOf(flight.to), n = stations.length;
   const y = from % 1 || from >= n - 1 ? scrollOf(from) : (from + HOLD_SHARE) / (n - 1) * scrollMax();
-  flight = { glides: true, from, to, start: performance.now(), dur: vary(clamp(900 + Math.abs(to - from) * 2600, 1600, 6000), 0.15) / pace2() };
+  flight = { glides: true, from, to, start: performance.now(), dur: vary(clamp(900 + Math.abs(to - from) * 2600, 1600, 6000), 0.15) / rate };
   scrollToY(y);
-};
+}
+const showFlight = () => glideFlight(pace2());
+// Back to the top: shows in the last three stations and glides the whole way up.
+const toTop = make('button', 'to-top', body); toTop.type = 'button'; toTop.textContent = '↑ back to the top';
+toTop.addEventListener('click', () => { travelTo(0); glideFlight(); });
 
 function startShow() {
   dropCue();
@@ -1456,6 +1461,7 @@ function frame(now) {
   if (next !== current || !placeKey) {
     current = next;
     body.dataset.station = stations[current].id;
+    toTop.classList.toggle('shown', current > 0 && current >= stations.length - 3);
     if (!state.visited.includes(stations[current].id)) { state.visited.push(stations[current].id); save(); }
   }
   if (!sheet.hidden) setVar(sheet, '--rim', `${Math.round(rhythm.phase * 40 % 360 / 3) * 3}deg`);
