@@ -539,6 +539,18 @@ function travelToPocket(k) {
   flight = { from: scrollPos(), to, start: performance.now(), dur: clamp(1.3 + Math.abs(k + 0.5 - current) * 0.42, 1.3, 4.8) * 1000 };
 }
 for (const type of ['wheel', 'touchstart', 'keydown']) addEventListener(type, () => { flight = null; }, { passive: true });
+// Station space: planes are whole numbers and the fraction is how far the camera has travelled toward the next one,
+// so an ease laid over it moves the camera from its first frame and never spends time crossing a hold.
+const smoother = t => t * t * t * (t * (t * 6 - 15) + 10);
+function sigmaOf(y) {
+  const n = stations.length, s = clamp(y / Math.max(1, scrollMax()), 0, 1) * (n - 1), k = Math.min(n - 2, Math.floor(s)), t = s - k;
+  const lin = t < HOLD_SHARE ? 0 : (t - HOLD_SHARE) / (1 - HOLD_SHARE);
+  return k + lin * lin * (3 - 2 * lin);
+}
+function scrollOf(sigma) {
+  const n = stations.length, k = clamp(Math.floor(sigma), 0, n - 2), u = clamp(sigma - k, 0, 1);
+  return (k + (u <= 0 ? 0 : HOLD_SHARE + (1 - HOLD_SHARE) * (0.5 - Math.sin(Math.asin(1 - 2 * u) / 3)))) / (n - 1) * scrollMax();
+}
 
 const momentum = { v: 0 };
 const isNotch = e => e.deltaMode === 1 || (e.wheelDeltaY !== undefined && e.wheelDeltaY !== 0 && Math.abs(e.wheelDeltaY) % 120 === 0 && Math.abs(e.deltaY) >= 50);
@@ -1151,6 +1163,11 @@ function stepColour() {
 const showBtn = make('button', 'show-toggle', body); showBtn.type = 'button';
 showBtn.setAttribute('aria-label', 'FOR USERS TO JOURNEY'); showBtn.setAttribute('aria-pressed', 'false');
 const showMeter = make('span', 'show-meter', body); showMeter.setAttribute('aria-hidden', 'true');
+// The cue: a gold light runs a short thread into ▶ and the ring answers when it lands, until the first play or the first move.
+const showCue = make('span', 'show-cue', body); showCue.setAttribute('aria-hidden', 'true');
+showCue.innerHTML = '<svg viewBox="0 0 72 44" focusable="false"><defs><linearGradient id="show-cue-fade" gradientUnits="userSpaceOnUse" x1="2" y1="0" x2="71" y2="0"><stop offset="0"/><stop offset="1"/></linearGradient></defs><path pathLength="1" d="M2 40 C 26 39, 50 32, 71 22"/></svg><i></i>';
+const dropCue = () => body.classList.remove('cue');
+for (const type of ['pointerdown', 'wheel', 'keydown', 'touchstart']) addEventListener(type, dropCue, { passive: true });
 const show = { on: false, i: 0, phase: '', until: 0, since: 0, n: 0, sum: 0, worst: 0, slow: 0, frames: 0, done: false, lit: null };
 
 const stageLine = make('p', 'show-stage', body); stageLine.setAttribute('aria-live', 'polite');
@@ -1182,9 +1199,17 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !pacePanel.hidden) 
 addEventListener('pointerdown', e => { if (!pacePanel.hidden && !e.target.closest?.('.show-pace, .show-pace-panel')) { pacePanel.hidden = true; paceBtn.setAttribute('aria-expanded', 'false'); } });
 
 const showWait = ms => vary(ms) / pace2();
-const showFlight = () => { if (flight) flight.dur /= pace2(); };
+// The show's moves glide: one ease with no acceleration at either end, from where the camera is to the next stop.
+const showFlight = () => {
+  if (!flight || !depth) return;
+  const from = sigmaOf(flight.from), to = sigmaOf(flight.to), n = stations.length;
+  const y = from % 1 || from >= n - 1 ? scrollOf(from) : (from + HOLD_SHARE) / (n - 1) * scrollMax();
+  flight = { glides: true, from, to, start: performance.now(), dur: vary(clamp(900 + Math.abs(to - from) * 2600, 1600, 6000), 0.15) / pace2() };
+  scrollToY(y);
+};
 
 function startShow() {
+  dropCue();
   Object.assign(show, { on: true, i: current, phase: 'dwell', until: performance.now() + showWait(900), n: 0, sum: 0, worst: 0, slow: 0, frames: 0, done: false });
   showBtn.setAttribute('aria-pressed', 'true'); body.classList.add('showing');
   showStage('plane', current);
@@ -1371,8 +1396,9 @@ function frame(now) {
   }
   if (flight) {
     const t = clamp((now - flight.start) / flight.dur, 0, 1);
-    scrollToY(lerp(flight.from, flight.to, (flight.ease ||= curve())(t)));
-    if (t >= 1) flight = null;
+    if (flight.glides) scrollToY(scrollOf(lerp(flight.from, flight.to, smoother(t))));
+    else scrollToY(lerp(flight.from, flight.to, (flight.ease ||= curve())(t)));
+    if (t >= 1) { if (flight.glides) glide = -1; flight = null; }
   }
 
   traceStage('camera');
@@ -1382,7 +1408,8 @@ function frame(now) {
     const max = Math.max(1, scrollMax());
     const sRaw = clamp(scrollPos() / max, 0, 1) * (stations.length - 1);
 
-    if (glide < 0 || reduced) glide = sRaw; else glide += (sRaw - glide) * Math.min(1, dt * 7);
+    // A show glide is already eased, so the camera follows it exactly instead of trailing it.
+    if (glide < 0 || reduced || flight?.glides) glide = sRaw; else glide += (sRaw - glide) * Math.min(1, dt * 7);
     const s = Math.abs(sRaw - glide) < 0.0005 ? sRaw : glide;
     const k = Math.min(stations.length - 2, Math.floor(s)), t = s - k;
     const lin = t < HOLD_SHARE ? 0 : (t - HOLD_SHARE) / (1 - HOLD_SHARE), u = lin * lin * (3 - 2 * lin);
@@ -1541,6 +1568,7 @@ if (document.readyState === 'complete') begin(); else addEventListener('load', b
 addEventListener('resize', showPlace);
 if (pace.level || pace.sharp) setLevel();
 body.classList.add('ready');
+if (!show.on) body.classList.add('cue');
 requestAnimationFrame(frame);
 
 async function warmUp() {
