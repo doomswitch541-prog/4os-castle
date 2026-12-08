@@ -71,7 +71,6 @@ try {
 } catch (error) {
   toast(error.message);
   $('motion').disabled = true;
-  $('save').disabled = true;
 }
 
 refreshControls();
@@ -139,33 +138,8 @@ $('reset').addEventListener('click', () => {
   persist();
 });
 
-$('save').addEventListener('click', async () => {
-  $('save').disabled = true;
-  try {
-    const blob = await scene.still();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `4os-castle-${FIELDS[settings.field].name.toLowerCase()}-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-  } catch (error) { toast(error.message); }
-  finally { $('save').disabled = false; }
-});
-
-$('source').addEventListener('click', () => {
-  $('source-dialog').showModal();
-  if (scene) scene.suspended = true;
-});
-$('close-source').addEventListener('click', () => $('source-dialog').close());
-$('source-dialog').addEventListener('close', () => { if (scene) { scene.suspended = false; scene.dirty = true; } });
-$('source-dialog').addEventListener('click', event => {
-  const r = event.currentTarget.getBoundingClientRect();
-  if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) event.currentTarget.close();
-});
-
 document.addEventListener('keydown', event => {
-  if ($('source-dialog').open || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
   if (event.target.matches('input, textarea, button, a')) return;
   if (['ArrowLeft', 'ArrowRight'].includes(event.key)) { event.preventDefault(); field(stepField(settings.field, event.key === 'ArrowRight' ? 1 : -1)); }
   if (/^[1-4]$/.test(event.key)) field(ORDER[Number(event.key) - 1]);
