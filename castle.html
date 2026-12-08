@@ -19,10 +19,12 @@
   <link rel="stylesheet" href="./castle/geometry.css">
   <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/webgpu":"./vendor/three/build/three.webgpu.js","three/tsl":"./vendor/three/build/three.tsl.js","three/addons/":"./vendor/three/addons/"}}</script>
   <script type="module" src="./castle/main.js"></script>
+  <link rel="stylesheet" href="./sky.css">
   <link rel="stylesheet" href="./site-nav.css">
   <script type="module" src="./site-nav.js" blocking="render"></script>
 </head>
 <body data-polarity="shadow">
+  <div class="field field-sky" aria-hidden="true"></div>
   <div class="field field-calm" aria-hidden="true"></div>
   <div class="field field-insight" aria-hidden="true"></div>
   <div id="stage"></div>

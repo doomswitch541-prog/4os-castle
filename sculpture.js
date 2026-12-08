@@ -4,6 +4,7 @@ import { Rhythm } from './castle/rhythm.js';
 import { Threads, SHARED, STRANDS, SAMPLES } from './castle/threads.js';
 import { createGlow } from './castle/glow.js';
 import { createPace } from './pace.js';
+import { paintSky } from './sky.js';
 
 const TAU = Math.PI * 2, EYE = 4.2;
 const seeded = index => { const n = Math.sin(index * 127.1 + 311.7) * 43758.5453; return n - Math.floor(n); };
@@ -117,6 +118,7 @@ export class Sculpture {
     const ctx = this.plate.getContext('2d');
     ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.fillStyle = '#0c0b10'; ctx.fillRect(0, 0, w, h);
+    paintSky(ctx, w, h);
     const halo = ctx.createRadialGradient(cx, cy, size * .1, cx, cy, size * 1.8);
     halo.addColorStop(0, `hsla(${this.hue},35%,13%,.45)`);
     halo.addColorStop(.6, `hsla(${this.hue},40%,10%,.19)`);

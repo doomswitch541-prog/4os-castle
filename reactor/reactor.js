@@ -1,4 +1,5 @@
 import { createPace } from '../pace.js';
+import { skyAt } from '../sky.js';
 const GLYPHS = ['♇', '☍', '❖'];
 const STORE = '4os-castle:reactor:v1';
 const MAX_PULSES = 120, ANSWER_MAX = 6000, WORDS_MAX = 4000;
@@ -60,7 +61,7 @@ const EMBER_BOX = 300;
 const drawn = { glowColor: '', glowAt: '', glowA: '', emberHeat: -1, emberT: '', emberOn: null };
 const wall = document.createElement('canvas'), wx = wall.getContext('2d');
 const settled = document.createElement('canvas'), stx = settled.getContext('2d');
-let W = 0, H = 0, TW = 0, TH = 0, img = null;
+let W = 0, H = 0, TW = 0, TH = 0, img = null, sky = new Float32Array(0);
 let core = { x: 0, y: 0, r: 80 }, wordsBox = null, quiet = [], fieldLeft = 0;
 const buttonAt = {};
 let needMeasure = true, settledDirty = true, wallDirty = true, groundDirty = true;
@@ -70,6 +71,9 @@ function measure() {
   for (const c of [ground, storm, wall, settled]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
   for (const x of [gx, sx, wx, stx]) x.setTransform(DPR, 0, 0, DPR, 0, 0);
   TW = Math.ceil(W / TEX) + 1; TH = Math.ceil(H / TEX) + 1; tex.width = TW; tex.height = TH; img = tx.createImageData(TW, TH);
+  // The Parrish sky lives in the haze: one colour per cell, worked out once per size.
+  sky = new Float32Array(TW * TH * 3);
+  for (let j = 0; j < TH; j++) for (let i = 0; i < TW; i++) sky.set(skyAt(i / (TW - 1), j / (TH - 1)), (j * TW + i) * 3);
   tex.style.width = `${W + TEX}px`; tex.style.height = `${H + TEX}px`;
   settledDirty = wallDirty = groundDirty = true; needMeasure = true;
 }
@@ -125,7 +129,7 @@ function paintTexture(t) {
         const dd = Math.sqrt(q) - R.rad, v = Math.exp(-(dd * dd) / R.w2) * R.k;
         r += R.rgb[0] * v; g += R.rgb[1] * v; b += R.rgb[2] * v;
       }
-      const k = (j * TW + i) * 4; d[k] = r; d[k + 1] = g; d[k + 2] = b; d[k + 3] = 255;
+      const k = (j * TW + i) * 4, s = (j * TW + i) * 3; d[k] = r + sky[s]; d[k + 1] = g + sky[s + 1]; d[k + 2] = b + sky[s + 2]; d[k + 3] = 255;
     }
   }
   tx.putImageData(img, 0, 0);
