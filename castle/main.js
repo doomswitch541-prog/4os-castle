@@ -57,7 +57,7 @@ const state = (() => {
     for (const k of ['cycled', 'resonance', 'lit']) out[k] = saved[k] === true;
     if (Number.isFinite(saved.cycle)) out.cycle = clamp(Math.round(saved.cycle), 6, 24);
     if (Number.isFinite(saved.chaos)) out.chaos = clamp(Math.round(saved.chaos), 0, 100);
-    if (Number.isFinite(saved.showPace)) out.showPace = clamp(saved.showPace, -1, 1);
+    if (Number.isFinite(saved.showPace)) out.showPace = clamp(saved.showPace, 0, 1);
     if (saved.renderer === 'webgl' || saved.renderer === 'webgpu') out.renderer = saved.renderer;
     if (typeof saved.last === 'string' && /^#[\w-]{1,40}$/.test(saved.last)) out.last = saved.last;
     if (Number.isFinite(saved.shift)) out.shift = ((saved.shift % 1) + 1) % 1;
@@ -546,6 +546,20 @@ function sigmaOf(y) {
   const n = stations.length, s = clamp(y / Math.max(1, scrollMax()), 0, 1) * (n - 1), k = Math.min(n - 2, Math.floor(s)), t = s - k;
   const lin = t < HOLD_SHARE ? 0 : (t - HOLD_SHARE) / (1 - HOLD_SHARE);
   return k + lin * lin * (3 - 2 * lin);
+}
+// The same station space on a phone's flow layout, where planes sit at the page's anchors and the camera holds
+// for the first FLOW_HOLD of each gap before it travels.
+const FLOW_HOLD = 0.38;
+function flowSigmaOf(y) {
+  if (flowAnchors.length !== stations.length) measureFlow();
+  const A = flowAnchors; let k = 0; while (k < stations.length - 2 && A[k + 1] <= y) k++;
+  const p = clamp((y - A[k]) / Math.max(1, A[k + 1] - A[k]), 0, 1), lin = clamp((p - FLOW_HOLD) / (1 - FLOW_HOLD), 0, 1);
+  return k + lin * lin * (3 - 2 * lin);
+}
+function flowScrollOf(sigma) {
+  const A = flowAnchors, k = clamp(Math.floor(sigma), 0, stations.length - 2), u = clamp(sigma - k, 0, 1);
+  const p = u <= 0 ? 0 : FLOW_HOLD + (1 - FLOW_HOLD) * (0.5 - Math.sin(Math.asin(1 - 2 * u) / 3));
+  return A[k] + p * (A[k + 1] - A[k]);
 }
 function scrollOf(sigma) {
   const n = stations.length, k = clamp(Math.floor(sigma), 0, n - 2), u = clamp(sigma - k, 0, 1);
@@ -1167,8 +1181,9 @@ const showMeter = make('span', 'show-meter', body); showMeter.setAttribute('aria
 const showCue = make('span', 'show-cue', body); showCue.setAttribute('aria-hidden', 'true');
 showCue.innerHTML = '<svg viewBox="0 0 72 60" focusable="false"><defs><linearGradient id="show-cue-fade" gradientUnits="userSpaceOnUse" x1="2" y1="0" x2="71" y2="0"><stop offset="0"/><stop offset="1"/></linearGradient></defs><path pathLength="1" d="M2 54 C 26 52, 50 36, 71 22"/></svg><i></i><b><span class="on-click">click here</span><span class="on-tap">tap here</span></b>';
 showCue.querySelector('b').addEventListener('click', () => { if (!show.on) startShow(); });
-const dropCue = () => body.classList.remove('cue');
-for (const type of ['pointerdown', 'wheel', 'keydown', 'touchstart']) addEventListener(type, dropCue, { passive: true });
+// It stays until play is pressed: it steps aside while the castle moves and comes back a second after it stops.
+const cue = { played: false, on: false, y: scrollPos(), movedAt: -1e9 };
+const dropCue = () => { cue.played = true; cue.on = false; body.classList.remove('cue'); };
 const show = { on: false, i: 0, phase: '', until: 0, since: 0, n: 0, sum: 0, worst: 0, slow: 0, frames: 0, done: false, lit: null };
 
 const stageLine = make('p', 'show-stage', body); stageLine.setAttribute('aria-live', 'polite');
@@ -1188,13 +1203,13 @@ paceBtn.setAttribute('aria-expanded', 'false'); paceBtn.setAttribute('aria-contr
 const pacePanel = make('div', 'show-pace-panel', body); pacePanel.id = 'show-pace-panel'; pacePanel.hidden = true;
 const paceSlow = make('span', 'show-pace-end', pacePanel); paceSlow.textContent = PACE_WORDS[0];
 const paceInput = make('input', 'show-pace-input', pacePanel);
-Object.assign(paceInput, { type: 'range', min: '-1', max: '1', step: '0.05', value: String(state.showPace) });
+Object.assign(paceInput, { type: 'range', min: '0', max: '1', step: '0.05', value: String(state.showPace) });
 paceInput.setAttribute('aria-label', `${PACE_WORDS[0]} … ${PACE_WORDS[1]}`);
 const paceFast = make('span', 'show-pace-end', pacePanel); paceFast.textContent = PACE_WORDS[1];
 const pace2 = () => 2 ** state.showPace;
 function showPaceLabel() { paceBtn.textContent = `${+pace2().toFixed(2)}×`; paceBtn.setAttribute('aria-label', `pace ${paceBtn.textContent}`); }
 showPaceLabel();
-paceInput.addEventListener('input', () => { state.showPace = clamp(Number(paceInput.value), -1, 1); showPaceLabel(); save(); });
+paceInput.addEventListener('input', () => { state.showPace = clamp(Number(paceInput.value), 0, 1); showPaceLabel(); save(); });
 paceBtn.addEventListener('click', () => { pacePanel.hidden = !pacePanel.hidden; paceBtn.setAttribute('aria-expanded', String(!pacePanel.hidden)); if (!pacePanel.hidden) paceInput.focus({ preventScroll: true }); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && !pacePanel.hidden) { pacePanel.hidden = true; paceBtn.setAttribute('aria-expanded', 'false'); paceBtn.focus({ preventScroll: true }); } });
 addEventListener('pointerdown', e => { if (!pacePanel.hidden && !e.target.closest?.('.show-pace, .show-pace-panel')) { pacePanel.hidden = true; paceBtn.setAttribute('aria-expanded', 'false'); } });
@@ -1205,13 +1220,39 @@ function glideFlight(rate = 1) {
   if (!flight || !depth) return;
   const from = sigmaOf(flight.from), to = sigmaOf(flight.to), n = stations.length;
   const y = from % 1 || from >= n - 1 ? scrollOf(from) : (from + HOLD_SHARE) / (n - 1) * scrollMax();
-  flight = { glides: true, from, to, start: performance.now(), dur: vary(clamp(900 + Math.abs(to - from) * 2600, 1600, 6000), 0.15) / rate };
+  // A glide never runs in fewer than 75 of this device's frames, so a slow phone still moves in small steps.
+  flight = { glides: true, from, to, start: performance.now(), dur: Math.max(vary(clamp(900 + Math.abs(to - from) * 2600, 1600, 6000), 0.15) / rate, 75 * frameMs) };
   scrollToY(y);
 }
-const showFlight = () => glideFlight(pace2());
-// Back to the top: shows in the last three stations and glides the whole way up.
+// Past 1x the waits shrink by the whole pace and the moves by its square root, so a fast show still glides.
+const showFlight = () => glideFlight(Math.sqrt(pace2()));
+// The show and back to the top glide to a station on every layout. On a phone's flow layout the page's own scroll eases
+// the same way (it replaces the browser's quick smooth scroll), and the camera follows it there as it always has.
+function glideToStation(i, rate = 1) {
+  if (depth || reduced) { travelTo(i); glideFlight(rate); return; }
+  const toY = stationScroll(i), from = flowSigmaOf(scrollPos()), to = flowSigmaOf(toY);
+  scrollToY(from % 1 ? scrollPos() : flowScrollOf(from + 1e-6));
+  flight = { glidesFlow: true, from, to, toY, start: performance.now(), dur: Math.max(vary(clamp(900 + Math.abs(to - from) * 2600, 1600, 6000), 0.15) / rate, 75 * frameMs) };
+}
+// Back to the top: shows in the last three stations and lands on "start with a pulse", the first station with words.
+// A short dissolve stands in for the trip past every station; behind it the camera moves to just below the pulse,
+// and the screen comes back while a glide carries it up into the pulse.
 const toTop = make('button', 'to-top', body); toTop.type = 'button'; toTop.textContent = '↑ back to the top';
-toTop.addEventListener('click', () => { travelTo(0); glideFlight(); });
+const veil = make('div', 'rewind-veil', body); veil.setAttribute('aria-hidden', 'true');
+let rewinding = false;
+toTop.addEventListener('click', () => {
+  const to = byId.pulse ? byId.pulse.i : 1, below = to + 0.5;
+  if (reduced || rewinding || current <= to + 1) { glideToStation(to); return; }
+  rewinding = true; body.classList.add('rewinding');
+  setTimeout(() => {
+    if (!depth) measureFlow();
+    flight = null; momentum.v = 0;
+    scrollToY(depth ? scrollOf(below) : flowScrollOf(below));
+    glide = -1; fall = 0; lastS = clamp(scrollPos() / Math.max(1, scrollMax()), 0, 1) * (stations.length - 1);
+    glideToStation(to);
+    setTimeout(() => { body.classList.remove('rewinding'); rewinding = false; }, 250);
+  }, 380);
+});
 
 function startShow() {
   dropCue();
@@ -1238,12 +1279,12 @@ function stepShow(now, raw) {
     if (st.kind === 'break') triggerBreak(1); else if (st.sculpture) wordsAct(st);
     show.phase = 'acted'; show.until = now + showWait(st.sculpture ? 900 : 300);
   } else if (show.phase === 'acted' && now >= show.until && !breakFx.running && !wordFx.length) {
-    if (!st.el.dataset.pocket || !depth) { if (show.i >= stations.length - 1) return stopShow(true); show.i++; travelTo(show.i); showFlight(); showStage('plane', show.i); show.phase = 'toPlane'; show.since = 0; return; }
+    if (!st.el.dataset.pocket || !depth) { if (show.i >= stations.length - 1) return stopShow(true); show.i++; glideToStation(show.i, Math.sqrt(pace2())); showStage('plane', show.i); show.phase = 'toPlane'; show.since = 0; return; }
     travelToPocket(show.i); showFlight(); showStage('pocket', show.i); show.phase = 'toPocket'; show.since = now;
   } else if (show.phase === 'toPocket' && (pocket.open > 0.9 || now - show.since > 12000)) {
     show.phase = 'inPocket'; show.until = now + vary(3000, 0.7) / pace2();
   } else if (show.phase === 'inPocket' && now >= show.until) {
-    show.i++; travelTo(show.i); showFlight(); showStage('plane', show.i); show.phase = 'toPlane'; show.since = 0;
+    show.i++; glideToStation(show.i, Math.sqrt(pace2())); showStage('plane', show.i); show.phase = 'toPlane'; show.since = 0;
   } else if (show.phase === 'toPlane' && current === show.i && !flight) {
     if (!show.since) show.since = now;
 
@@ -1364,7 +1405,9 @@ function setLevel() {
 // Full sharpness is held under a pixel budget, so a resize can change the ratio too.
 addEventListener('resize', () => { if (renderer && pace.sharp && Math.abs(pace.ratio(CASTLE_CAPS) - renderer.getPixelRatio()) > 0.01) setLevel(); });
 const fpsNote = { sum: 0, n: 0 };
+let frameMs = 1000 / 60;
 function watchPace(rawDt) {
+  if (rawDt > 0 && rawDt < 0.25) frameMs += (rawDt * 1000 - frameMs) * 0.05;
   pace.frame(rawDt * 1000);
   if (!probe.get('fps') || rawDt > 0.5) return;
   fpsNote.sum += rawDt; fpsNote.n++;
@@ -1388,6 +1431,9 @@ function frame(now) {
   traceStage('show + rhythm');
   watchPace((now - last) / 1000);
   stepShow(now, (now - last) / 1000);
+  if (scrollPos() !== cue.y || flight || momentum.v) { cue.y = scrollPos(); cue.movedAt = now; }
+  const cueWanted = !cue.played && !show.on && now - cue.movedAt > 1000;
+  if (cueWanted !== cue.on) { cue.on = cueWanted; body.classList.toggle('cue', cueWanted); }
   const elapsed = Math.max(0.001, (now - last) / 1000);
   const dt = clamp((now - last) / 1000, 0, 0.05); last = now; frameClock += dt;
   if (!rhythm.paused) time += dt;
@@ -1402,6 +1448,7 @@ function frame(now) {
   if (flight) {
     const t = clamp((now - flight.start) / flight.dur, 0, 1);
     if (flight.glides) scrollToY(scrollOf(lerp(flight.from, flight.to, smoother(t))));
+    else if (flight.glidesFlow) scrollToY(t >= 1 ? flight.toY : flowScrollOf(lerp(flight.from, flight.to, smoother(t))));
     else scrollToY(lerp(flight.from, flight.to, (flight.ease ||= curve())(t)));
     if (t >= 1) { if (flight.glides) glide = -1; flight = null; }
   }
@@ -1447,7 +1494,7 @@ function frame(now) {
     if (flowAnchors.length !== stations.length) measureFlow();
     const y = scrollPos(), A = flowAnchors;
     let k = 0; while (k < stations.length - 2 && A[k + 1] <= y) k++;
-    const p = clamp((y - A[k]) / Math.max(1, A[k + 1] - A[k]), 0, 1), lin = clamp((p - 0.38) / 0.62, 0, 1), travel = lin * lin * (3 - 2 * lin);
+    const p = clamp((y - A[k]) / Math.max(1, A[k + 1] - A[k]), 0, 1), lin = clamp((p - FLOW_HOLD) / (1 - FLOW_HOLD), 0, 1), travel = lin * lin * (3 - 2 * lin);
     const swing = reduced ? 0 : Math.sin(travel * Math.PI) * 0.45, angle = (k + travel) * Math.PI * 0.5 + travel * Math.PI;
     const gz = lerp(stations[k].z, stations[k + 1].z, travel) + HOLD, e = reduced ? 1 : Math.min(1, dt * 12);
     camera.position.set(camera.position.x + (Math.cos(angle) * swing - camera.position.x) * e, camera.position.y + (Math.sin(angle) * swing * 0.7 - camera.position.y) * e, camera.position.z + (gz - camera.position.z) * e);
@@ -1574,7 +1621,6 @@ if (document.readyState === 'complete') begin(); else addEventListener('load', b
 addEventListener('resize', showPlace);
 if (pace.level || pace.sharp) setLevel();
 body.classList.add('ready');
-if (!show.on) body.classList.add('cue');
 requestAnimationFrame(frame);
 
 async function warmUp() {
