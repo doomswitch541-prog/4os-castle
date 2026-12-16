@@ -6,6 +6,7 @@ import { Rhythm } from './rhythm.js';
 import { createCodes } from './geometry.js';
 import { createAnamorph, letterAtlas } from './anamorph.js';
 import { createStrandWords } from './strand-words.js';
+import { createLightning } from './lightning.js';
 import { createDust } from './dust.js';
 import { createPace } from '../pace.js';
 
@@ -214,6 +215,24 @@ const threadWords = [];
     st.words.classList.add('words-on-thread');
   }
 }
+// Phones (flow): the station's words and its thread share one screen, so the thread's letters step aside from the
+// words, the fork, the inscription and the station's title up top (screen rectangles in NDC, feathered 36px).
+// Desktop keeps them side by side.
+const titlePill = () => document.querySelector('.title-pill');
+const clearOf = st => {
+  if (depth || !renderer) return null;
+  const c = renderer.domElement.getBoundingClientRect();
+  if (!c.width || !c.height) return null;
+  const out = [];
+  for (const el of [st.words, st.fork, st.el.querySelector('.inscription'), titlePill()]) {
+    if (!el || el.classList.contains('words-none')) continue;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height || r.bottom < c.top || r.top > c.bottom) continue;
+    out.push({ x0: (r.left - c.left) / c.width * 2 - 1, x1: (r.right - c.left) / c.width * 2 - 1,
+      y0: 1 - (r.bottom - c.top) / c.height * 2, y1: 1 - (r.top - c.top) / c.height * 2, fx: 72 / c.width, fy: 72 / c.height });
+  }
+  return out.length ? out : null;
+};
 
 const sym = { st: byId.symmetry, base: [], q0: [], t0: [], locked: [false, false, false, false] };
 if (sym.st.sculpture) {
@@ -1183,6 +1202,10 @@ showCue.innerHTML = '<svg viewBox="0 0 72 60" focusable="false"><defs><linearGra
 showCue.querySelector('b').addEventListener('click', () => { if (!show.on) startShow(); });
 // It stays until play is pressed: it steps aside while the castle moves and comes back a second after it stops.
 const cue = { played: false, on: false, y: scrollPos(), movedAt: -1e9 };
+// Lightning in the sky above the threads: on its own now and then, and once when play is pressed. It waits while
+// the castle moves (anything in the last 1.5 s), behind the open sheet, and while the show plays.
+const lightning = createLightning({ before: stageEl, reduced,
+  busy: () => performance.now() - cue.movedAt < 1500 || Boolean(flight) || Boolean(momentum.v) || body.classList.contains('sheet-open') || show.on });
 const dropCue = () => { cue.played = true; cue.on = false; body.classList.remove('cue'); };
 const show = { on: false, i: 0, phase: '', until: 0, since: 0, n: 0, sum: 0, worst: 0, slow: 0, frames: 0, done: false, lit: null };
 
@@ -1256,6 +1279,7 @@ toTop.addEventListener('click', () => {
 
 function startShow() {
   dropCue();
+  lightning.strike();
   Object.assign(show, { on: true, i: current, phase: 'dwell', until: performance.now() + showWait(900), n: 0, sum: 0, worst: 0, slow: 0, frames: 0, done: false });
   showBtn.setAttribute('aria-pressed', 'true'); body.classList.add('showing');
   showStage('plane', current);
@@ -1571,7 +1595,10 @@ function frame(now) {
     }
   }
 
-  for (const { st, w } of threadWords) w.update({ camera, dt: rhythm.paused ? 0 : dt, fade: st.sculpture.group.visible ? smooth(0.6, 1, st.fade) * (1 - pocket.open) : 0, size: st.sculpture.group.scale.x * 0.07 });
+  for (const { st, w } of threadWords) {
+    const fade = st.sculpture.group.visible ? smooth(0.6, 1, st.fade) * (1 - pocket.open) : 0;
+    w.update({ camera, dt: rhythm.paused ? 0 : dt, fade, size: st.sculpture.group.scale.x * 0.07, clear: fade > 0.02 ? clearOf(st) : null });
+  }
   if (dust) dust.update({ camera, dt: rhythm.paused ? 0 : dt, time, tintA: rgb(TONES.shadow.gold), tintB: [SHARED.uHaze.value.x, SHARED.uHaze.value.y, SHARED.uHaze.value.z] });
   traceStage('codes, legend, glyph buttons');
 
@@ -1588,11 +1615,17 @@ function frame(now) {
   }
 
   for (const h of handles) {
-    const show = h.st.fade > 0.55 && (h.st.i === current) && renderer;
+    let show = h.st.fade > 0.55 && (h.st.i === current) && renderer;
     if (show) {
       const v = h.anchor(tmpV).project(camera);
       const x = (v.x + 1) / 2 * vw(), y = (1 - v.y) / 2 * vh();
       h.b.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+      // Phones: a handle the sculpture carries onto the station's words fades out of their way until it turns clear.
+      const words = depth ? null : clearOf(h.st);
+      if (words) for (const r of words) {
+        const mx = 52 / vw(), my = 52 / vh();
+        if (v.x > r.x0 - mx && v.x < r.x1 + mx && v.y > r.y0 - my && v.y < r.y1 + my) { show = false; break; }
+      }
     }
     if (show !== h.visible) { h.visible = show; h.b.classList.toggle('shown', show); h.b.tabIndex = show ? 0 : -1; }
   }
@@ -1635,4 +1668,4 @@ async function warmUp() {
 const warm = { done: 0, error: '' };
 requestAnimationFrame(() => setTimeout(warmUp, 250));
 
-window.__castle = { threadWords: () => threadWords.map(({ st, w }) => ({ id: st.id, visible: w.mesh.visible, seen: w.seen(), lines: w.lines() })), cameBackTo: () => cameBackTo, returnShown: () => Boolean(returnFork && !returnFork.hidden), falls: () => falls.length, layerSeen: () => stations.filter(st => st.sculpture?.group.visible).map(st => st.id), modes: () => stations.map(st => +st.mode.toFixed(2)), stageStep: d => stageStep(d), warm: () => ({ ...warm }), trace: () => tr.log.slice(), renderer: () => drawnWith, cam: () => [camera.position.x, camera.position.y, camera.position.z, camera.fov, scrollY, glide], stations: () => stations.map(s => s.id), current: () => stations[current].id, state: () => ({ ...state }), triggerBreak, breaking: () => breakFx.running, wordsAct: id => wordsAct(byId[id]), pieces: () => sym.base.map((v, p) => ({ far: sym.locked[p] ? 0 : pieceGap(p, v), locked: sym.locked[p] })), wordsMoving: () => wordFx.length, goTo, openSheet, level: () => pace.level, show: () => ({ on: show.on, i: show.i, phase: show.phase, worst: show.worst, slow: show.slow, done: show.done, stage: stageWords.textContent, count: stageCount.textContent, lit: show.lit?.className || null, pace: pace2() }), travelToPocket, pocket: () => ({ k: pocket.k, open: pocket.open, words: pocket.words.length, branches: pocket.branches.map(b => ({ href: b.href, lit: Boolean(b.lit), trod: b.el.classList.contains('trod') })), form: pocket.form, treading: pocket.treading?.href || null }), toggleFlip, travelTo, depth: () => depth };
+window.__castle = { bolt: kind => lightning.test(kind), boltPaintMs: () => lightning.paintMs(), threadWords: () => threadWords.map(({ st, w }) => ({ id: st.id, visible: w.mesh.visible, seen: w.seen(), lines: w.lines() })), cameBackTo: () => cameBackTo, returnShown: () => Boolean(returnFork && !returnFork.hidden), falls: () => falls.length, layerSeen: () => stations.filter(st => st.sculpture?.group.visible).map(st => st.id), modes: () => stations.map(st => +st.mode.toFixed(2)), stageStep: d => stageStep(d), warm: () => ({ ...warm }), trace: () => tr.log.slice(), renderer: () => drawnWith, cam: () => [camera.position.x, camera.position.y, camera.position.z, camera.fov, scrollY, glide], stations: () => stations.map(s => s.id), current: () => stations[current].id, state: () => ({ ...state }), triggerBreak, breaking: () => breakFx.running, wordsAct: id => wordsAct(byId[id]), pieces: () => sym.base.map((v, p) => ({ far: sym.locked[p] ? 0 : pieceGap(p, v), locked: sym.locked[p] })), wordsMoving: () => wordFx.length, goTo, openSheet, level: () => pace.level, show: () => ({ on: show.on, i: show.i, phase: show.phase, worst: show.worst, slow: show.slow, done: show.done, stage: stageWords.textContent, count: stageCount.textContent, lit: show.lit?.className || null, pace: pace2() }), travelToPocket, pocket: () => ({ k: pocket.k, open: pocket.open, words: pocket.words.length, branches: pocket.branches.map(b => ({ href: b.href, lit: Boolean(b.lit), trod: b.el.classList.contains('trod') })), form: pocket.form, treading: pocket.treading?.href || null }), toggleFlip, travelTo, depth: () => depth };

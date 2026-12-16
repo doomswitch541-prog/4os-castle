@@ -13,7 +13,7 @@ export function createStrandWords({ text, form, atlas, colorSpace, hex = 0xf1cb9
   mesh.material.color.setHex(hex, colorSpace);
   mesh.frustumCulled = false; mesh.visible = false;
 
-  const view = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Vector3(), R = new THREE.Vector3(), U = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+  const view = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Vector3(), R = new THREE.Vector3(), U = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3();
   const pts = [], lens = [];
   let lines = null, flow = 0, pos = null, quads = 0, seen = 0;
   let placed = new Float32Array(0), nPlaced = 0;
@@ -58,7 +58,9 @@ export function createStrandWords({ text, form, atlas, colorSpace, hex = 0xf1cb9
     geometry.setIndex(new THREE.BufferAttribute(index, 1));
   }
 
-  function update({ camera, dt, fade, size }) {
+  // clear: screen rectangles (NDC, with feather fx/fy) the letters step aside from. On phones the station's own
+  // words share the screen with the thread, so letters that would land on them shrink out and grow back clear of them.
+  function update({ camera, dt, fade, size, clear = null }) {
     mesh.visible = fade > 0.02 && words.length > 0;
     if (!mesh.visible) return;
     if (!lines) choose(camera, size);
@@ -86,6 +88,13 @@ export function createStrandWords({ text, form, atlas, colorSpace, hex = 0xf1cb9
 
           const ang = Math.atan2(A.y, A.x), across = Math.hypot(A.x, A.y);
           let grow = smooth(-0.15 * reach, 0.3 * reach, B.z - C.z) * smooth(-0.2, 0.35, Math.cos(ang)) * smooth(0.5, 0.85, across);
+          if (clear && grow > 0.05) {
+            D.copy(B).applyMatrix4(camera.projectionMatrix);
+            for (const r of clear) {
+              const dx = Math.max(r.x0 - D.x, 0, D.x - r.x1) / r.fx, dy = Math.max(r.y0 - D.y, 0, D.y - r.y1) / r.fy;
+              grow *= smooth(0, 1, Math.hypot(dx, dy));
+            }
+          }
 
           for (let o = 0, upto = Math.max(before, nPlaced - 8); o < upto && grow > 0.05; o++) { const dx = placed[o * 3] - B.x, dy = placed[o * 3 + 1] - B.y, r = (placed[o * 3 + 2] + half * grow) * 0.8; if (dx * dx + dy * dy < r * r) grow = 0; }
           if (grow > 0.4) seen++;

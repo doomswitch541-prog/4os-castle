@@ -62,9 +62,9 @@ export function createMap({ data, button, here, words }) {
     const been = new Set();
     try {
       const c = JSON.parse(localStorage.getItem('4os-castle:castle:v1') || '{}');
-      for (const id of Array.isArray(c.visited) ? c.visited : []) if (typeof id === 'string') been.add(`/castle#${id}`);
-      for (const k of Array.isArray(c.pockets) ? c.pockets : []) if (Number.isInteger(k)) been.add(`/castle#pocket-${k}`);
-      if (Array.isArray(c.visited) && c.visited.length) been.add('/castle');
+      for (const id of Array.isArray(c.visited) ? c.visited : []) if (typeof id === 'string') been.add(`/#${id}`);
+      for (const k of Array.isArray(c.pockets) ? c.pockets : []) if (Number.isInteger(k)) been.add(`/#pocket-${k}`);
+      if (Array.isArray(c.visited) && c.visited.length) been.add('/');
     } catch {   }
     try { const f = JSON.parse(localStorage.getItem('4os-castle:folio:v1') || '[]'); if (Array.isArray(f) && f.length) been.add('/portals'); } catch {   }
     try { const r = JSON.parse(localStorage.getItem('4os-castle:reactor:v1') || '{}'); if (Array.isArray(r.pulses) && r.pulses.length) been.add('/reactor'); } catch {   }

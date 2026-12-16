@@ -1,6 +1,6 @@
 export const PAGES = Object.freeze([
-  { href: '/', mark: '🌀', name: 'sculpture', src: 'original:8', words: 'Let\'s make something that resonates as it transforms over time.' },
-  { href: '/castle', mark: '❖', name: 'castle', src: 'plane:27', words: 'Layer the whole thing with astral intention.' },
+  { href: '/sculpture', mark: '🌀', name: 'sculpture', src: 'original:8', words: 'Let\'s make something that resonates as it transforms over time.' },
+  { href: '/', mark: '❖', name: 'castle', src: 'plane:27', words: 'Layer the whole thing with astral intention.' },
   { href: '/portals', mark: '🖋️', name: 'portals', src: 'plane:22', words: 'Journaling as ACCESS to resonance channels.' },
   { href: '/reactor', mark: '💥', name: 'reactor', src: 'reactor:23', words: 'Even staring at it feels like *progress*.' },
 

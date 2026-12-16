@@ -41,6 +41,8 @@ body {
 .field { position: fixed; inset: 0; pointer-events: none; z-index: 0; transition: opacity 1.2s ease; will-change: opacity; }
 /* The Parrish sky under the calm and insight fields: deep cobalt at the top, a twilight band, down into the black. */
 .field-sky { background: var(--parrish-sky); }
+/* Lightning: over the sky, under the threads; it only adds light. */
+.field-bolt { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; mix-blend-mode: screen; }
 .field-calm { opacity: var(--calm); background: radial-gradient(90% 100% at 25% 75%, var(--calm-a), transparent 78%), radial-gradient(80% 90% at 85% 15%, var(--calm-b), transparent 80%); }
 .field-insight { opacity: var(--insight); background: radial-gradient(85% 95% at 70% 45%, var(--insight-a), transparent 76%), radial-gradient(80% 90% at 20% 25%, var(--insight-b), transparent 80%); }
 #stage { position: fixed; inset: 0; z-index: 1; }
@@ -315,7 +317,7 @@ body.flow .words-opening, body.flat .words-opening { font-size: 19px; }
 body.flow .words-none, body.flat .words-none { display: none; }
 body.flow .words-closing, body.flat .words-closing { font-size: 22px; }
 body.flow .words .w { display: inline-block; transition: transform 0.05s linear; }
-body.flow .inscription, body.flat .inscription { width: auto; max-width: 640px; margin: 18px auto 0; font-size: 28px; display: block; }
+body.flow .inscription, body.flat .inscription { width: auto; max-width: 640px; margin: 18px auto 0; font-size: 28px; display: block; text-shadow: 0 0 3px #000, 0 0 12px #000; }
 body.flow .breathing, body.flat .breathing { font-size: 84px; justify-content: center; margin-top: 24px; }
 body.flow .fractal, body.flat .fractal { width: min(80vw, 380px); height: auto; margin: 24px auto 0; display: block; }
 body.flow .utilities { display: none; }
