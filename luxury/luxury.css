@@ -12,7 +12,10 @@ html, body.luxury { margin: 0; height: 100%; background: #03192B; overflow: hidd
 .luxury-ui { position: fixed; inset: 128px 7vw 72px 5vw; z-index: 4; pointer-events: none; display: flex; flex-direction: column; justify-content: flex-end; }
 .luxury-ui[hidden] { display: none; }
 .luxury-heading { position: fixed; z-index: 4; left: 5vw; right: 7vw; top: 128px; max-width: 680px; pointer-events: none; }
-.luxury-heading .ch { transition: color 0.16s linear; }
+/* Each letter carries a soft breath of the ground it sits on (light over light, dark over dark), so a tower's
+   windows or a deep sky behind it can't tangle with the word. */
+.luxury-heading .ch { transition: color 0.16s linear, text-shadow 0.16s linear; text-shadow: 0 0 0.05em rgba(246, 247, 241, 0.9), 0 0 0.3em rgba(246, 247, 241, 0.7); }
+.luxury-heading .ch.over-dark { text-shadow: 0 0 0.05em rgba(3, 25, 43, 0.9), 0 0 0.3em rgba(3, 25, 43, 0.7); }
 .luxury-heading p { margin: 0 0 12px; color: #1c2b3a; font: italic 17px/1.5 var(--serif); }
 .luxury-heading p .ch.over-dark { color: #e9dfc8; }
 .luxury-heading h1 { margin: 0; font: 400 clamp(36px, 5.5vw, 84px)/0.98 var(--serif); letter-spacing: -0.045em; color: #0d141a; }

@@ -389,7 +389,7 @@ a.return-way::before { background: #f1cb96; box-shadow: 0 0 10px rgba(241, 203, 
 body.lite .return-fork { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(6, 5, 12, 0.92); }
 @media (prefers-reduced-motion: reduce) { .return-fork { animation: none; } }
 body.flow .words h2, body.flat .words h2 { font-size: 21px; }
-body.flow::before { content: ""; position: fixed; z-index: 7; left: 0; right: 0; top: 0; height: calc(134px + env(safe-area-inset-top)); background: linear-gradient(rgba(0, 0, 0, 0.97) 66%, transparent); pointer-events: none; }
+body.flow::before { content: ""; position: fixed; z-index: 7; left: 0; right: 0; top: 0; height: calc(134px + env(safe-area-inset-top)); background: linear-gradient(rgba(2, 7, 28, 0.97) 66%, rgba(2, 7, 28, 0)); pointer-events: none; }
 #rail { touch-action: none; }
 #rail .thread { position: absolute; left: 50%; top: 0; width: 40px; margin-left: -20px; overflow: visible; pointer-events: none; z-index: -1; }
 .thread-path { fill: none; stroke: var(--gold); stroke-width: 1; opacity: 0.5; }
@@ -410,7 +410,10 @@ body.flow #planes { padding-right: 30px; }
 body.flow #rail .rail-step { width: 30px; height: 28px; font-size: 16px; line-height: 28px; }
 .words-on-thread > * { opacity: 0.42; }
 body.depth .words-on-thread { font-size: 0.88em; }
-body.flow .words-on-thread > * { opacity: 0.6; }
+/* On phones the thread's letters are small, so the paragraph is the main read and stands brighter. */
+body.flow .words-on-thread > * { opacity: 0.84; }
 /* Touch: the small pace button and the glyph handles answer a finger a little beyond what they show. */
 .show-pace::after { content: ""; position: absolute; inset: -6px; }
 .anchor::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; }
+body.flow .anchor { width: 34px; height: 34px; font-size: 17px; line-height: 32px; }
+body.flow .anchor::after { inset: -5px; }
