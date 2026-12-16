@@ -45,7 +45,7 @@ html, body.luxury { margin: 0; height: 100%; background: #03192B; overflow: hidd
   .luxury-ui { inset: 88px 60px 30px 24px; }
   .luxury-heading { left: 24px; right: 60px; top: 88px; }
   .luxury-heading h1 { font-size: 32px; }
-  .luxury-heading p { margin-bottom: 6px; font-size: 9px; }
+  .luxury-heading p { margin-bottom: 6px; font-size: 12px; }
   .luxury-bottom { flex-direction: row; }
   .luxury-status { display: none; }
   .luxury-visits { padding: 0; }

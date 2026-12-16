@@ -219,17 +219,26 @@ const threadWords = [];
 // words, the fork, the inscription and the station's title up top (screen rectangles in NDC, feathered 36px).
 // Desktop keeps them side by side.
 const titlePill = () => document.querySelector('.title-pill');
+// Measured once a frame per station (clearNow): the thread letters and every handle of a station share it, so the
+// frame reads the page's layout once and not between each handle's move.
+const clearSeen = { frame: -1, map: new Map() };
+const clearNow = st => {
+  if (clearSeen.frame !== frameCount) { clearSeen.frame = frameCount; clearSeen.map.clear(); }
+  if (!clearSeen.map.has(st)) clearSeen.map.set(st, clearOf(st));
+  return clearSeen.map.get(st);
+};
 const clearOf = st => {
   if (depth || !renderer) return null;
   const c = renderer.domElement.getBoundingClientRect();
   if (!c.width || !c.height) return null;
   const out = [];
-  for (const el of [st.words, st.fork, st.el.querySelector('.inscription'), titlePill()]) {
+  const title = titlePill();
+  for (const el of [st.words, st.fork, st.el.querySelector('.inscription'), title]) {
     if (!el || el.classList.contains('words-none')) continue;
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height || r.bottom < c.top || r.top > c.bottom) continue;
     out.push({ x0: (r.left - c.left) / c.width * 2 - 1, x1: (r.right - c.left) / c.width * 2 - 1,
-      y0: 1 - (r.bottom - c.top) / c.height * 2, y1: 1 - (r.top - c.top) / c.height * 2, fx: 72 / c.width, fy: 72 / c.height });
+      y0: 1 - (r.bottom - c.top) / c.height * 2, y1: 1 - (r.top - c.top) / c.height * 2, fx: 72 / c.width, fy: 72 / c.height, title: el === title });
   }
   return out.length ? out : null;
 };
@@ -335,6 +344,44 @@ function sizeStrands() {
   SHARED.uRes.value.set(vw() * pr, vh() * pr);
   SHARED.uThick.value = 1.25 * pr;
 }
+// Frame a form for a screen: as large as its resting outline fits in the free box, centred there, never larger
+// than `max`. The box is in world units on the form's plane, seen from the hold; nearer threads draw larger, so
+// the outline is taken through the same perspective, a few passes until it settles.
+function fitForm(form, box, max, z, fill = 0.94) {
+  const pts = form.restPoints();
+  let s = max, cx = box.cx, cy = box.cy, out = null;
+  for (let pass = 0; pass < 5; pass++) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < pts.length; i += 3) {
+      const k = HOLD / (HOLD - pts[i + 2] * s), x = (cx + pts[i] * s) * k, y = (cy + pts[i + 1] * s) * k;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    const k = Math.min(max / s, box.w * fill / (x1 - x0), box.h * fill / (y1 - y0));
+    s *= k;
+    const dx = box.cx - (x0 + x1) / 2, dy = box.cy - (y0 + y1) / 2;
+    cx += dx; cy += dy;
+    out = { x0: box.cx - (x1 - x0) * k / 2, x1: box.cx + (x1 - x0) * k / 2, y0: box.cy - (y1 - y0) * k / 2, y1: box.cy + (y1 - y0) * k / 2 };
+  }
+  form.group.scale.setScalar(s); form.group.position.set(cx, cy, z);
+  return out;   // the outline it settled on, on the form's plane
+}
+// Side by side (wide screens): a form keeps its designed size and place unless that runs out of its free box, the
+// room beside its words. Then it moves in just far enough, and shrinks only when the box is smaller than it is.
+function keepForm(form, box, z) {
+  const pts = form.restPoints(), L = box.cx - box.w / 2, R = box.cx + box.w / 2, B = box.cy - box.h / 2, T = box.cy + box.h / 2;
+  let s = form.group.scale.x, cx = form.group.position.x, cy = form.group.position.y;
+  for (let pass = 0; pass < 5; pass++) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < pts.length; i += 3) {
+      const k = HOLD / (HOLD - pts[i + 2] * s), x = (cx + pts[i] * s) * k, y = (cy + pts[i + 1] * s) * k;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    s *= Math.min(1, box.w / (x1 - x0), box.h / (y1 - y0));
+    cx += x1 - x0 >= box.w ? box.cx - (x0 + x1) / 2 : Math.max(0, L - x0) + Math.min(0, R - x1);
+    cy += y1 - y0 >= box.h ? box.cy - (y0 + y1) / 2 : Math.max(0, B - y0) + Math.min(0, T - y1);
+  }
+  form.group.scale.setScalar(s); form.group.position.set(cx, cy, z);
+}
 function layout() {
   const w = vw(), h = vh();
   camera.aspect = w / h; camera.updateProjectionMatrix();
@@ -345,8 +392,11 @@ function layout() {
   const H = 2 * HOLD * Math.tan(FOV / 2 * Math.PI / 180), W = H * w / h, px = H / h;
   view = { H, W, px };
   if (!depth) {
-
-    for (const st of stations) if (st.sculpture) { st.sculpture.group.scale.setScalar(H * 0.31); st.sculpture.group.position.set(0, H * 0.2, st.z); }
+    // Phones: at a station's hold its plane starts 8% down the screen and its words 62% further, so the form's
+    // free space runs from under the title and play button to just above the words, left of the rail.
+    const top = Math.min(h * 0.26, 118), bottom = h * 0.7 - 10, left = 8, right = w - Math.max(34, railEl.offsetWidth || 0) - 4;
+    const box = { cx: ((left + right) / 2 - w / 2) * px, cy: (h / 2 - (top + bottom) / 2) * px, w: (right - left) * px, h: (bottom - top) * px };
+    for (const st of stations) if (st.sculpture) { const o = fitForm(st.sculpture, box, H * 0.31, st.z); st.formBox = { x0: o.x0 / (W / 2), x1: o.x1 / (W / 2), y0: o.y0 / (H / 2), y1: o.y1 / (H / 2) }; }
     measureScroll();
     measureFlow();
     anamorph?.layout({ W, H, plane: astraSt.z, hold: HOLD, y: H * 0.12 });
@@ -354,28 +404,42 @@ function layout() {
   }
   planesEl.style.height = `${Math.round((stations.length - 1) * h * 1.25 + h)}px`;
   measureScroll();
+  // A tall screen (a tablet held upright) has no room beside the words, so there a form sits above its words.
+  const tall = w / h < 1.15, box = (left, right, top, bottom) => ({ cx: ((left + right) / 2 - w / 2) * px, cy: (h / 2 - (top + bottom) / 2) * px, w: (right - left) * px, h: (bottom - top) * px });
   for (const st of stations) {
     const wide = st.id === 'opening' || st.id === 'hit-it';
     const sideForm = st.sculpture || st.extra === 'breathing-glyphs' || st.extra === 'fractal';
-    const textPx = wide ? Math.min(w * 0.64, 1000) : Math.round(clamp(w * 0.37, 380, 600));
+    const stacked = tall && !wide && Boolean(sideForm);
+    const textPx = wide ? Math.min(w * 0.64, 1000) : Math.round(stacked ? clamp(w * 0.62, 380, 640) : clamp(w * 0.37, 380, 600));
     st.words.style.width = `${textPx}px`;
     const tw = textPx * px;
     st.wordsObj.scale.setScalar(px);
     const place = PLACE[st.id] || {};
-    const textX = wide ? -W * 0.06 : place.text === 'right' ? W / 2 - W * 0.1 - tw / 2 : place.text === 'centre' ? 0 : -W / 2 + W * (sideForm ? 0.07 : 0.12) + tw / 2;
-    st.wordsObj.position.set(textX, H * (place.textY || 0), st.z + 0.25);
+    const textX = stacked ? 0 : wide ? -W * 0.06 : place.text === 'right' ? W / 2 - W * 0.1 - tw / 2 : place.text === 'centre' ? 0 : -W / 2 + W * (sideForm ? 0.07 : 0.12) + tw / 2;
+    st.wordsObj.position.set(textX, H * (stacked ? -0.22 : place.textY || 0), st.z + 0.25);
     st.words.classList.toggle('words-centre', place.text === 'centre');
     if (st.sculpture) {
-      const g = st.sculpture.group, close = st.kind === 'close';
-      g.scale.setScalar(H * (place.size || (close ? 0.42 : 0.27)));
-      g.position.set(W * (place.shape ?? (close ? 0.16 : 0.175)), close ? -H * 0.04 : H * (place.shapeY || 0), st.z + (close ? 0.5 : 0));
+      const g = st.sculpture.group, close = st.kind === 'close', size = H * (place.size || (close ? 0.42 : 0.27));
+      if (stacked) {
+        // From under the title to just above the words (or the inscription), between the left edge and the rail.
+        const under = Math.max(st.words.offsetHeight, st.id === 'polarity' ? inscription.offsetHeight : 0);
+        fitForm(st.sculpture, box(16, w - 60, 100, h * 0.72 - under / 2 - 20), size, st.z);
+      } else {
+        g.scale.setScalar(size);
+        g.position.set(W * (place.shape ?? (close ? 0.16 : 0.175)), close ? -H * 0.04 : H * (place.shapeY || 0), st.z + (close ? 0.5 : 0));
+        // The close form wraps the reader on purpose; the others stay clear of their words and on the screen.
+        if (!close) {
+          const textLeft = w / 2 + (textX - tw / 2) / px, textRight = textLeft + textPx;
+          keepForm(st.sculpture, place.text === 'right' ? box(24, textLeft - 24, 64, h - 24) : box(textRight + 24, w - 56, 64, h - 24), st.z);
+        }
+      }
     }
     for (const obj of st.extras) {
       obj.scale.setScalar(px);
       const k = obj.userData.kind;
-      if (k === 'inscription') obj.position.set(st.sculpture ? st.sculpture.group.position.x : W * 0.17, H * 0.33, st.z + 0.4);
-      if (k === 'breathing') obj.position.set(W * 0.22, 0, st.z);
-      if (k === 'fractal') obj.position.set(W * 0.22, 0, st.z - 0.2);
+      if (k === 'inscription') obj.position.set(stacked ? 0 : st.sculpture ? st.sculpture.group.position.x : W * 0.17, H * (stacked ? -0.22 : 0.33), st.z + 0.4);
+      if (k === 'breathing') obj.position.set(stacked ? 0 : W * 0.22, stacked ? H * 0.15 : 0, st.z);
+      if (k === 'fractal') obj.position.set(stacked ? 0 : W * 0.22, stacked ? H * 0.15 : 0, st.z - 0.2);
     }
   }
   if (legendMesh) { const r = byId.resonance; legendMesh.scale.setScalar(W * 1.5); legendMesh.position.set(0, 0, r.z - 1.2); }
@@ -534,7 +598,9 @@ let flowAnchors = [], flowStage = 0;
 function measureFlow() {
   if (depth !== false) return;
   const max = scrollMax(), n = stations.length, gap = Math.min(vh() * 0.3, 180);
-  flowAnchors = stations.map(st => st.el.getBoundingClientRect().top + window.scrollY);
+  // A station's anchor is where it parks (its plane 8% down the screen, the same spot stationScroll lands on), so
+  // the camera's hold starts the moment the rail or the show arrives, with the form at its framed size.
+  flowAnchors = stations.map(st => st.el.getBoundingClientRect().top + window.scrollY - vh() * 0.08);
   for (let i = n - 1; i >= 0; i--) flowAnchors[i] = Math.max(0, Math.min(flowAnchors[i], i === n - 1 ? max : flowAnchors[i + 1] - gap));
   flowAnchors[0] = 0;
 }
@@ -1006,11 +1072,19 @@ function buildPocket(k) {
 
   const lift = stations[k].fork ? 0.34 : 0;
   const parts = stations[k].el.dataset.pocket.split(' ');
-  const widths = parts.map(w => (w.length + 1) * size * 0.5 * scale / R);
+  // The phrase runs along an arc; on a screen narrower than the phrase its words get smaller so none is cut off.
+  // `phrase` is its length in px at full size, `focal` the px one radian covers at the screen's middle, `edge` the
+  // angle from the middle to 16 px inside the screen's side. The phrase shrinks to fit inside that, and the pocket's
+  // slow side-to-side sway only uses the free room that's left, so the first and last word stay on screen.
+  const phrase = parts.reduce((n, w) => n + (w.length + 1) * size * 0.5, 0), focal = vh() / 2 / Math.tan(FOV * Math.PI / 360);
+  const edge = Math.atan((vw() / 2 - 16) / focal), fit = Math.min(1, 2 * (edge - 0.01) * focal / phrase);
+  const wordScale = scale * fit;
+  pocket.sway = clamp(edge - phrase * fit / (2 * focal), 0.01, 0.08);
+  const widths = parts.map(w => (w.length + 1) * size * 0.5 * wordScale / R);
   let a = -widths.reduce((x, y) => x + y, 0) / 2;
   pocket.words = parts.map((text, i) => {
     const el = make('span', 'pocket-word'); el.textContent = text; el.setAttribute('aria-hidden', 'true');
-    const obj = new CSS3DObject(el); obj.scale.setScalar(scale);
+    const obj = new CSS3DObject(el); obj.scale.setScalar(wordScale);
     const mid = a + widths[i] / 2; a += widths[i];
     obj.position.set(Math.sin(mid) * R, lift + Math.sin(i * 1.7) * 0.07, -Math.cos(mid) * R);
     obj.rotation.y = -mid;
@@ -1023,8 +1097,12 @@ function buildPocket(k) {
 const halfView = () => Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect);
 function buildBranches(k, R, scale) {
   const st = stations[k], links = [...st.fork.querySelectorAll('a')], trod = state.trod[st.id] || [];
-  const step = halfView() * (links.length > 2 ? 0.58 : 0.4);
-  const angles = links.map((_, i) => (i - (links.length - 1) / 2) * step);
+  // Spread by the resting view, not the momentary one (the view widens while falling, and a pocket built then put
+  // its outer branches past the screen's edge once it settled); and never so wide that an outer branch is cut off.
+  const rest = Math.atan(Math.tan(FOV * Math.PI / 360) * camera.aspect), outer = (links.length - 1) / 2;
+  const room = Math.atan(Math.max(0.1, 1 - 200 / (vw() / 2)) * Math.tan(rest)) / Math.max(0.5, outer);
+  const step = Math.min(rest * (links.length > 2 ? 0.58 : 0.4), room);
+  const angles = links.map((_, i) => (i - outer) * step);
   pocket.branches = links.map((a, i) => {
     const el = a.cloneNode(true);
     el.className = 'pocket-branch';
@@ -1119,7 +1197,7 @@ function stepPocket(dt, now, travel, k) {
   const reach = pocket.branches.length ? 0 : 1;
   pocket.turn += ((pointer.inside ? (pointer.x / vw() - 0.5) * -1.1 * reach : 0) - pocket.turn) * Math.min(1, dt * 2);
   pocket.ring.position.copy(camera.position);
-  pocket.ring.quaternion.copy(camera.quaternion).multiply(turnQ.setFromAxisAngle(yAxis, pocket.turn + Math.sin(rhythm.phase * 0.3) * 0.08));
+  pocket.ring.quaternion.copy(camera.quaternion).multiply(turnQ.setFromAxisAngle(yAxis, pocket.turn + Math.sin(rhythm.phase * 0.3) * (pocket.sway ?? 0.08)));
   for (const w of pocket.words) { setStyle(w.element, 'opacity', o.toFixed(2)); setStyle(w.element, 'visibility', o < 0.01 ? 'hidden' : 'visible'); w.visible = o >= 0.01; }
   if (pocket.branches.length) {
     const held = pocket.branches.find(b => b.held);
@@ -1363,7 +1441,9 @@ function labelSteps() {
 }
 
 function fitRail() {
-  const items = [...railEl.children].filter(el => !el.hidden);
+  // Only the rail's buttons take room; its thread (an svg, which has no offsetHeight) lies over them.
+  const items = [...railEl.children].filter(el => el.tagName === 'BUTTON' && !el.hidden);
+  railEl.style.gap = '2px';   // measured at the tightest spacing, so a short screen's squeezed dots don't count as gone
   const fixed = items.reduce((h, el) => h + el.offsetHeight, 0), room = Math.max(120, railEl.clientHeight || vh() - 150 - 28);
   railEl.style.gap = `${clamp((room - fixed) / Math.max(1, items.length - 1), 2, 9).toFixed(1)}px`;
   measureThread();
@@ -1414,7 +1494,7 @@ function stepFalls(dt) {
   }
 }
 
-let flipWave = { at: -1e9, from: 0 }, frameClock = 0;
+let flipWave = { at: -1e9, from: 0 }, frameClock = 0, frameCount = 0;
 for (const st of stations) st.mode = st.modeGoal = modeValue;
 
 let time = 0, last = performance.now(), fall = 0, lastS = 0, glide = -1;
@@ -1459,7 +1539,7 @@ function frame(now) {
   const cueWanted = !cue.played && !show.on && now - cue.movedAt > 1000;
   if (cueWanted !== cue.on) { cue.on = cueWanted; body.classList.toggle('cue', cueWanted); }
   const elapsed = Math.max(0.001, (now - last) / 1000);
-  const dt = clamp((now - last) / 1000, 0, 0.05); last = now; frameClock += dt;
+  const dt = clamp((now - last) / 1000, 0, 0.05); last = now; frameClock += dt; frameCount++;
   if (!rhythm.paused) time += dt;
   const breath = rhythm.update(rhythm.paused ? 0 : dt, time, now);
 
@@ -1579,8 +1659,15 @@ function frame(now) {
       if (s.group.visible) {
         s.group.scale.z = s.group.scale.x * (1 + (depth ? fall * 0.55 : 0));
         const hit = st.i === current ? pointerOn(st) : null;
+        // Phones: while the station's own words lie over its form, the form dims behind them and comes back after.
+        let behind = 0;
+        if (!depth && st.formBox && sculptFade > 0.3) {
+          const f = st.formBox, area = (f.x1 - f.x0) * (f.y1 - f.y0);
+          for (const r of clearNow(st) || []) if (!r.title) behind += Math.max(0, Math.min(f.x1, r.x1) - Math.max(f.x0, r.x0)) * Math.max(0, Math.min(f.y1, r.y1) - Math.max(f.y0, r.y0)) / area;
+        }
+        st.behind = (st.behind || 0) + (Math.min(1, behind) - (st.behind || 0)) * Math.min(1, dt * 5);
         s.update({ time, dt: rhythm.paused ? 0 : dt, breath, energy: rhythm.energy, phase: rhythm.phase, mode: st.mode, lit: litValue, shift: state.shift,
-          pointerWorld: hit?.point || null, pointerStrength: hit ? hit.strength : 0, opacity: drawn, pointScale: pointScaleBase * s.group.scale.x,
+          pointerWorld: hit?.point || null, pointerStrength: hit ? hit.strength : 0, opacity: drawn * (1 - 0.6 * smooth(0.04, 0.5, st.behind)), pointScale: pointScaleBase * s.group.scale.x,
           speed: rhythm.speed, lock: rhythm.lock, mood, chaos: state.chaos / 35, swells: rhythm.swells, whole: Math.max(rhythm.manual ? rhythm.manual.weight : 0, rhythm.lock) });
       }
     }
@@ -1597,7 +1684,8 @@ function frame(now) {
 
   for (const { st, w } of threadWords) {
     const fade = st.sculpture.group.visible ? smooth(0.6, 1, st.fade) * (1 - pocket.open) : 0;
-    w.update({ camera, dt: rhythm.paused ? 0 : dt, fade, size: st.sculpture.group.scale.x * 0.07, clear: fade > 0.02 ? clearOf(st) : null });
+    // Phones frame the form smaller, so its letters keep a readable size of their own (13 px).
+    w.update({ camera, dt: rhythm.paused ? 0 : dt, fade, size: Math.max(st.sculpture.group.scale.x * 0.07, depth ? 0 : 13 * view.px), clear: fade > 0.02 ? clearNow(st) : null });
   }
   if (dust) dust.update({ camera, dt: rhythm.paused ? 0 : dt, time, tintA: rgb(TONES.shadow.gold), tintB: [SHARED.uHaze.value.x, SHARED.uHaze.value.y, SHARED.uHaze.value.z] });
   traceStage('codes, legend, glyph buttons');
@@ -1621,7 +1709,7 @@ function frame(now) {
       const x = (v.x + 1) / 2 * vw(), y = (1 - v.y) / 2 * vh();
       h.b.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
       // Phones: a handle the sculpture carries onto the station's words fades out of their way until it turns clear.
-      const words = depth ? null : clearOf(h.st);
+      const words = depth ? null : clearNow(h.st);
       if (words) for (const r of words) {
         const mx = 52 / vw(), my = 52 / vh();
         if (v.x > r.x0 - mx && v.x < r.x1 + mx && v.y > r.y0 - my && v.y < r.y1 + my) { show = false; break; }
@@ -1668,4 +1756,4 @@ async function warmUp() {
 const warm = { done: 0, error: '' };
 requestAnimationFrame(() => setTimeout(warmUp, 250));
 
-window.__castle = { bolt: kind => lightning.test(kind), boltPaintMs: () => lightning.paintMs(), threadWords: () => threadWords.map(({ st, w }) => ({ id: st.id, visible: w.mesh.visible, seen: w.seen(), lines: w.lines() })), cameBackTo: () => cameBackTo, returnShown: () => Boolean(returnFork && !returnFork.hidden), falls: () => falls.length, layerSeen: () => stations.filter(st => st.sculpture?.group.visible).map(st => st.id), modes: () => stations.map(st => +st.mode.toFixed(2)), stageStep: d => stageStep(d), warm: () => ({ ...warm }), trace: () => tr.log.slice(), renderer: () => drawnWith, cam: () => [camera.position.x, camera.position.y, camera.position.z, camera.fov, scrollY, glide], stations: () => stations.map(s => s.id), current: () => stations[current].id, state: () => ({ ...state }), triggerBreak, breaking: () => breakFx.running, wordsAct: id => wordsAct(byId[id]), pieces: () => sym.base.map((v, p) => ({ far: sym.locked[p] ? 0 : pieceGap(p, v), locked: sym.locked[p] })), wordsMoving: () => wordFx.length, goTo, openSheet, level: () => pace.level, show: () => ({ on: show.on, i: show.i, phase: show.phase, worst: show.worst, slow: show.slow, done: show.done, stage: stageWords.textContent, count: stageCount.textContent, lit: show.lit?.className || null, pace: pace2() }), travelToPocket, pocket: () => ({ k: pocket.k, open: pocket.open, words: pocket.words.length, branches: pocket.branches.map(b => ({ href: b.href, lit: Boolean(b.lit), trod: b.el.classList.contains('trod') })), form: pocket.form, treading: pocket.treading?.href || null }), toggleFlip, travelTo, depth: () => depth };
+window.__castle = { bolt: kind => lightning.test(kind), boltPaintMs: () => lightning.paintMs(), shapes: () => stations.filter(st => st.sculpture?.group.visible).map(st => { const v = new THREE.Vector3(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let s = 0; s < 64; s += 2) for (let k = 0; k <= 112; k += 4) { st.sculpture.anchor(s, k, v).project(camera); const x = (v.x + 1) / 2 * vw(), y = (1 - v.y) / 2 * vh(); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return { id: st.id, kind: st.kind, x0: Math.round(x0), x1: Math.round(x1), y0: Math.round(y0), y1: Math.round(y1), fade: +st.fade.toFixed(2), scale: +(st.sculpture.group.scale.x / view.px).toFixed(1), behind: +(st.behind || 0).toFixed(2) }; }), threadWords: () => threadWords.map(({ st, w }) => ({ id: st.id, visible: w.mesh.visible, seen: w.seen(), lines: w.lines() })), cameBackTo: () => cameBackTo, returnShown: () => Boolean(returnFork && !returnFork.hidden), falls: () => falls.length, layerSeen: () => stations.filter(st => st.sculpture?.group.visible).map(st => st.id), modes: () => stations.map(st => +st.mode.toFixed(2)), stageStep: d => stageStep(d), warm: () => ({ ...warm }), trace: () => tr.log.slice(), renderer: () => drawnWith, cam: () => [camera.position.x, camera.position.y, camera.position.z, camera.fov, scrollY, glide], stations: () => stations.map(s => s.id), current: () => stations[current].id, state: () => ({ ...state }), triggerBreak, breaking: () => breakFx.running, wordsAct: id => wordsAct(byId[id]), pieces: () => sym.base.map((v, p) => ({ far: sym.locked[p] ? 0 : pieceGap(p, v), locked: sym.locked[p] })), wordsMoving: () => wordFx.length, goTo, openSheet, level: () => pace.level, show: () => ({ on: show.on, i: show.i, phase: show.phase, worst: show.worst, slow: show.slow, done: show.done, stage: stageWords.textContent, count: stageCount.textContent, lit: show.lit?.className || null, pace: pace2() }), travelToPocket, pocket: () => ({ k: pocket.k, open: pocket.open, words: pocket.words.length, branches: pocket.branches.map(b => ({ href: b.href, lit: Boolean(b.lit), trod: b.el.classList.contains('trod') })), form: pocket.form, treading: pocket.treading?.href || null }), toggleFlip, travelTo, depth: () => depth };

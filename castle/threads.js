@@ -375,6 +375,18 @@ export class Threads {
   }
 
   radiusWorld() { return 1.3 * this.group.scale.x; }
+
+  // The form at rest as the eye meets it: every other thread and sample of its base, each piece where it floats,
+  // turned by the form's own pitch and yaw, at scale 1. Layout frames the form for the screen with it.
+  restPoints() {
+    const e = new THREE.Euler(this.pitch, this.yaw, 0), v = new THREE.Vector3(), out = [];
+    for (let s = 0; s < STRANDS; s += 2) for (let i = 0; i < N; i += 2) {
+      const n = s * N + i, k = n * 3, p = this.piece[n], c = this.centres[p];
+      v.set(this.base[k], this.base[k + 1], this.base[k + 2]).sub(c).applyQuaternion(this.pieceQ[p]).add(c).add(this.pieceT[p]).applyEuler(e);
+      out.push(v.x, v.y, v.z);
+    }
+    return out;
+  }
 }
 
 export { clamp };

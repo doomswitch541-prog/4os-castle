@@ -97,11 +97,12 @@ export class Sculpture {
   }
 
   size(dpr) {
-    const w = this.width, h = this.height, mobile = w <= 560;
+    // short: a phone held sideways. The form moves right and takes the height it has, clear of the lead words.
+    const w = this.width, h = this.height, mobile = w <= 560, short = !mobile && h < 480;
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
-    const cx = w * (mobile ? .5 : .605), cy = h * (mobile ? .49 : .48);
-    const size = Math.min(w * (mobile ? .23 : .235), h * (mobile ? .17 : .315));
+    const cx = w * (mobile ? .5 : short ? .66 : .605), cy = h * (mobile ? .49 : short ? .5 : .48);
+    const size = Math.min(w * (mobile ? .23 : short ? .19 : .235), h * (mobile ? .17 : short ? .3 : .315));
     this.centre = { x: cx, y: cy, size };
     this.camera.aspect = w / h;
     this.camera.fov = 2 * Math.atan(h / (2 * size * EYE)) * 180 / Math.PI;

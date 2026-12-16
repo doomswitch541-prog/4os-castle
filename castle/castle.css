@@ -389,14 +389,15 @@ a.return-way::before { background: #f1cb96; box-shadow: 0 0 10px rgba(241, 203, 
 body.lite .return-fork { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(6, 5, 12, 0.92); }
 @media (prefers-reduced-motion: reduce) { .return-fork { animation: none; } }
 body.flow .words h2, body.flat .words h2 { font-size: 21px; }
-body.flow::before { content: ""; position: fixed; z-index: 7; left: 0; right: 0; top: 0; height: calc(124px + env(safe-area-inset-top)); background: linear-gradient(rgba(0, 0, 0, 0.94) 62%, transparent); pointer-events: none; }
+body.flow::before { content: ""; position: fixed; z-index: 7; left: 0; right: 0; top: 0; height: calc(134px + env(safe-area-inset-top)); background: linear-gradient(rgba(0, 0, 0, 0.97) 66%, transparent); pointer-events: none; }
 #rail { touch-action: none; }
 #rail .thread { position: absolute; left: 50%; top: 0; width: 40px; margin-left: -20px; overflow: visible; pointer-events: none; z-index: -1; }
 .thread-path { fill: none; stroke: var(--gold); stroke-width: 1; opacity: 0.5; }
 .thread-glow { fill: none; stroke: var(--gold); stroke-width: 6; opacity: 0.07; stroke-linecap: round; }
 .thread-here { position: absolute; left: 50%; top: 0; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; pointer-events: none;
   background: var(--corona, #fff4d8); box-shadow: 0 0 8px var(--gold), 0 0 20px color-mix(in srgb, var(--gold) 55%, transparent); }
-#rail .rail-mark, #rail .rail-glyph { width: 26px; height: 14px; font-size: 0; line-height: 0; transform: none; text-shadow: none; }
+#rail .rail-mark, #rail .rail-glyph { width: 26px; height: 14px; min-height: 8px; font-size: 0; line-height: 0; transform: none; text-shadow: none; }
+#rail .rail-step { flex: none; }
 #rail .rail-mark::before, #rail .rail-glyph::before { content: ""; position: absolute; left: 50%; right: auto; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px;
   border-radius: 50%; background: currentColor; opacity: 0.6; transition: transform 0.3s, opacity 0.3s; }
 #rail .rail-glyph::before { width: 6px; height: 6px; margin: -3px 0 0 -3px; opacity: 0.75; }
@@ -410,3 +411,6 @@ body.flow #rail .rail-step { width: 30px; height: 28px; font-size: 16px; line-he
 .words-on-thread > * { opacity: 0.42; }
 body.depth .words-on-thread { font-size: 0.88em; }
 body.flow .words-on-thread > * { opacity: 0.6; }
+/* Touch: the small pace button and the glyph handles answer a finger a little beyond what they show. */
+.show-pace::after { content: ""; position: absolute; inset: -6px; }
+.anchor::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; }
