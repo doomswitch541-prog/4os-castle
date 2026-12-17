@@ -38,6 +38,8 @@ function field(index) {
   const [name, words] = FIELD_WORDS[settings.field];
   $('field-name').textContent = name;
   $('field-description').textContent = words;
+  // the caption is the door into this zone's own station in the castle
+  const door = $('field-door'); if (door) door.href = `./castle#${FIELD_LINKS[settings.field]}`;
   document.querySelectorAll('[data-field]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.field) === settings.field)));
   scene?.setField(settings.field);
   persist();

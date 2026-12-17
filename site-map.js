@@ -10,6 +10,20 @@ const K = Math.log(2.2) / (2 * Math.PI);
 const STEP = 0.5;
 const GAP = 0.7;
 
+// Where someone has been, from their own record in this browser: castle stations and pockets, a portals folio, reactor pulses.
+export function beenPlaces() {
+  const been = new Set();
+  try {
+    const c = JSON.parse(localStorage.getItem('4os-castle:castle:v1') || '{}');
+    for (const id of Array.isArray(c.visited) ? c.visited : []) if (typeof id === 'string') been.add(`/castle#${id}`);
+    for (const k of Array.isArray(c.pockets) ? c.pockets : []) if (Number.isInteger(k)) been.add(`/castle#pocket-${k}`);
+    if (Array.isArray(c.visited) && c.visited.length) been.add('/castle');
+  } catch {   }
+  try { const f = JSON.parse(localStorage.getItem('4os-castle:folio:v1') || '[]'); if (Array.isArray(f) && f.length) been.add('/portals'); } catch {   }
+  try { const r = JSON.parse(localStorage.getItem('4os-castle:reactor:v1') || '{}'); if (Array.isArray(r.pulses) && r.pulses.length) been.add('/reactor'); } catch {   }
+  return been;
+}
+
 export function createMap({ data, button, here, words }) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const places = data.places;
@@ -58,18 +72,7 @@ export function createMap({ data, button, here, words }) {
   });
   document.body.append(box);
 
-  function journey() {
-    const been = new Set();
-    try {
-      const c = JSON.parse(localStorage.getItem('4os-castle:castle:v1') || '{}');
-      for (const id of Array.isArray(c.visited) ? c.visited : []) if (typeof id === 'string') been.add(`/#${id}`);
-      for (const k of Array.isArray(c.pockets) ? c.pockets : []) if (Number.isInteger(k)) been.add(`/#pocket-${k}`);
-      if (Array.isArray(c.visited) && c.visited.length) been.add('/');
-    } catch {   }
-    try { const f = JSON.parse(localStorage.getItem('4os-castle:folio:v1') || '[]'); if (Array.isArray(f) && f.length) been.add('/portals'); } catch {   }
-    try { const r = JSON.parse(localStorage.getItem('4os-castle:reactor:v1') || '{}'); if (Array.isArray(r.pulses) && r.pulses.length) been.add('/reactor'); } catch {   }
-    return been;
-  }
+  const journey = beenPlaces;
   let walked = [];
   function markJourney() {
     const been = journey();

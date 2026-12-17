@@ -261,7 +261,11 @@ body.sheet-open .sheet { transform: translate(-50%, var(--drag)); }
 .show-toggle[aria-pressed="true"]::before { left: 20px; top: 19px; width: 6px; height: 22px; border: 0; border-left: 7px solid #0c0b10; border-right: 7px solid #0c0b10; }
 .show-toggle:hover, .show-toggle:focus-visible, .show-toggle[aria-pressed="true"] { outline: none; box-shadow: 0 0 0 2px #fff6dc, 0 0 24px color-mix(in srgb, var(--gold) 50%, transparent); }
 .show-meter { position: fixed; z-index: 8; top: calc(69px + env(safe-area-inset-top)); right: 90px; font: 13px/1.4 "DejaVu Sans Mono", ui-monospace, monospace; color: var(--dim); font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 0 6px #000; }
-@media (max-width: 760px) { .show-meter { top: calc(154px + env(safe-area-inset-top)); right: 14px; font-size: 11px; } .show-toggle { right: 10px; } }
+@media (max-width: 760px) { .show-meter { top: calc(160px + env(safe-area-inset-top)); right: 14px; font-size: 11px; } .show-toggle { right: 10px; } }
+/* On a phone the readout sits on the 1x button's own row, to its left. Under that row is the play's label, which is
+   where the readout used to land. If the numbers ever run long, the readout shortens itself instead of spilling. */
+@media (max-width: 560px) { .show-meter { top: calc(124px + env(safe-area-inset-top)); right: 76px; max-width: calc(100vw - 88px); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 380px) { .show-meter { font-size: 9.5px; } }
 /* The cue: a gold light runs a short thread into the play button; the ring answers when it lands. */
 .show-cue { position: fixed; z-index: 7; top: calc(56px + env(safe-area-inset-top)); right: 78px; width: 72px; height: 60px; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.7s ease, visibility 0s linear 0.7s; }
 body.cue .show-cue { opacity: 1; visibility: visible; transition: opacity 0.6s ease, visibility 0s; }

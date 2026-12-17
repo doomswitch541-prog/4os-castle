@@ -52,3 +52,44 @@ dialog{max-width:780px;width:calc(100% - 36px);max-height:85svh;padding:35px;bac
 @media(max-width:560px){.front-door .chamber{height:calc(100svh - 40px);min-height:600px}.front-door .lead{top:22px;left:20px;width:calc(100% - 40px)}.front-door .lead h1{font-size:30px;margin-bottom:12px}.front-door .lead-heading{margin-bottom:10px;font-size:13px}.front-door .lead-words{font-size:16px;line-height:1.55}.front-door .field-caption{left:20px;bottom:104px;max-width:calc(100% - 40px);display:block}.front-door .field-caption h2{font-size:20px}.front-door .dial-label{width:calc(50% - 8px)}.front-door .transport{flex:1 1 100%}.front-door .instrument-note{max-width:none}}
 @media(max-width:800px){.front-door .instrument{margin-bottom:calc(28px + env(safe-area-inset-bottom))}}
 @media(max-height:520px) and (min-width:561px){.front-door .chamber{min-height:0;height:calc(100svh - 40px)}.front-door .lead{top:9%;width:min(38vw,340px)}.front-door .lead-words{font-size:14px;line-height:1.5}.front-door .field-caption{bottom:14px}.front-door .field-caption h2{font-size:20px;margin-bottom:4px}.front-door .glyph-rail{gap:0;right:max(14px,env(safe-area-inset-right))}.front-door .glyph-button{height:46px;width:46px}.front-door .glyph-step{height:30px}.front-door .hint{display:none}.front-door .instrument{position:static;transform:none;width:auto;margin:14px 16px calc(28px + env(safe-area-inset-bottom));flex-wrap:wrap;justify-content:space-between;row-gap:12px}}
+/* The front door is the castle's way around. The caption is the door into the lit zone's station; the other pages are doors along the foot of the first screen; under them runs the castle's thread, every station and pocket a link. The dials step back below. */
+.front-door .field-caption{pointer-events:auto;bottom:calc(52px + env(safe-area-inset-bottom));max-width:min(30ch,26vw)}
+.front-door .field-door{display:block;text-decoration:none;color:inherit;border-radius:10px;outline-offset:8px}
+.front-door .field-door h2::after{content:"\00a0→";color:#e3c27c;opacity:.75;transition:opacity .2s linear}
+.front-door .field-door:hover h2,.front-door .field-door:focus-visible h2{color:#fff8ea;text-shadow:0 0 18px #e3c27c55}
+.front-door .field-door:hover h2::after,.front-door .field-door:focus-visible h2::after{opacity:1}
+.front-door .doors{display:block;position:absolute;left:calc(6vw + min(30ch,26vw) + 44px);right:6vw;top:calc(100svh - 40px);transform:translateY(calc(-100% - 52px - env(safe-area-inset-bottom)));z-index:2}
+.front-door .door-list{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:30px;align-items:start}
+.front-door .door{display:block;text-decoration:none;color:inherit;padding:14px 0 0;border-top:1px solid #e3c27c2e;transition:border-color .25s linear}
+.front-door .door-mark{margin-right:10px;font-size:17px}
+.front-door .door-name{font:400 23px/1.25 "Iowan Old Style","Palatino Linotype",Georgia,serif;color:#fff1d2}
+.front-door .door-name::after{content:"\00a0→";color:#e3c27c;opacity:.75;transition:opacity .2s linear}
+.front-door .door-line{display:block;margin-top:8px;font:italic 15px/1.45 "Iowan Old Style","Palatino Linotype",Georgia,serif;color:#a99cb8}
+.front-door .door-line em{color:#f1cb96}
+.front-door .door:hover,.front-door .door:focus-visible{border-top-color:#e3c27c}
+.front-door .door:hover .door-name,.front-door .door:focus-visible .door-name{color:#fff8ea;text-shadow:0 0 18px #e3c27c55}
+.front-door .door:hover .door-name::after,.front-door .door:focus-visible .door-name::after{opacity:1}
+.front-door .door.been .door-mark{text-shadow:0 0 12px #f1cb96}
+.front-door .instrument{position:static;transform:none;width:max-content;margin:22px auto 6px;opacity:.55;transition:opacity .3s linear}
+.front-door .instrument:hover,.front-door .instrument:focus-within{opacity:1}
+.front-door .toast{bottom:220px}
+.thread{display:block;max-width:1180px;margin:0 auto;padding:34px 6vw 10px}
+.thread-run+.thread-run{margin-top:30px}
+.thread-head{display:inline-block;text-decoration:none;color:inherit;padding:8px 0;margin-bottom:6px}
+.thread-name{font:400 23px/1.25 "Iowan Old Style","Palatino Linotype",Georgia,serif;color:#fff1d2}
+.thread-head:hover .thread-name,.thread-head:focus-visible .thread-name{color:#fff8ea;text-shadow:0 0 18px #e3c27c55}
+.thread-places{list-style:none;margin:0;padding:0 0 0 2px;border-left:1px solid #e3c27c2e;columns:3 280px;column-gap:44px}
+.knot{break-inside:avoid;position:relative;padding:0 0 0 22px}
+.knot::before{content:"";position:absolute;left:-5px;top:17px;width:8px;height:8px;border-radius:50%;border:1px solid #e3c27c99;background:#05040a}
+.knot-pocket::before{left:-3px;top:19px;width:4px;height:4px;border-color:#a99cb8}
+.knot a{display:block;padding:9px 0;text-decoration:none;font:17px/1.4 "Iowan Old Style","Palatino Linotype",Georgia,serif;color:#cfc4dc}
+.knot-pocket a{font-style:italic;font-size:15px;color:#a99cb8;padding:10px 0}
+.knot a em{color:#f1cb96}
+.knot a:hover,.knot a:focus-visible{color:#fff8ea}
+.knot:has(a.been)::before{background:#f1cb96;border-color:#f1cb96;box-shadow:0 0 10px #f1cb96}
+@media(max-width:1100px){.front-door .door-list{gap:20px}.front-door .door-name{font-size:20px}.front-door .door-line{font-size:14px}}
+@media(max-width:1000px){.front-door .chamber{height:calc(100svh - 190px)}.front-door .doors{position:static;transform:none;padding:6px 6vw 8px}.front-door .door-list{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}.front-door .door{padding:16px 0}.front-door .field-caption{max-width:32ch}}
+@media(max-width:800px){.front-door .field-caption{bottom:120px;max-width:32ch}.front-door .doors{position:static;transform:none;padding:6px 20px 8px}.front-door .door-list{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:minmax(0,1fr);gap:0}.front-door .door{padding:16px 0}.front-door .door-list li:first-child .door{border-top-color:#e3c27c55}.front-door .instrument{width:auto;margin:14px 16px 20px}.front-door .toast{bottom:150px}.thread{padding:18px 20px 6px}.thread-places{columns:1}.knot a{padding:11px 0}}
+@media(max-width:560px){.front-door .chamber{height:calc(100svh - 132px);min-height:520px}}
+@media(max-height:520px) and (min-width:801px){.front-door .doors{position:static;transform:none;padding:6px 6vw 8px}.front-door .field-caption{bottom:14px}}
+@media(prefers-reduced-motion:reduce){.front-door .instrument{transition:none}}

@@ -1307,8 +1307,12 @@ const paceInput = make('input', 'show-pace-input', pacePanel);
 Object.assign(paceInput, { type: 'range', min: '0', max: '1', step: '0.05', value: String(state.showPace) });
 paceInput.setAttribute('aria-label', `${PACE_WORDS[0]} … ${PACE_WORDS[1]}`);
 const paceFast = make('span', 'show-pace-end', pacePanel); paceFast.textContent = PACE_WORDS[1];
-const pace2 = () => 2 ** state.showPace;
-function showPaceLabel() { paceBtn.textContent = `${+pace2().toFixed(2)}×`; paceBtn.setAttribute('aria-label', `pace ${paceBtn.textContent}`); }
+// The pace button reads 1x to 2x. Under it the play's own base runs a third quicker than it first did (1x was a little slow):
+// every wait is a third shorter and every glide about a sixth, at each setting.
+const SHOW_BASE = 1.35;
+const paceShown = () => 2 ** state.showPace;
+const pace2 = () => SHOW_BASE * paceShown();
+function showPaceLabel() { paceBtn.textContent = `${+paceShown().toFixed(2)}×`; paceBtn.setAttribute('aria-label', `pace ${paceBtn.textContent}`); }
 showPaceLabel();
 paceInput.addEventListener('input', () => { state.showPace = clamp(Number(paceInput.value), 0, 1); showPaceLabel(); save(); });
 paceBtn.addEventListener('click', () => { pacePanel.hidden = !pacePanel.hidden; paceBtn.setAttribute('aria-expanded', String(!pacePanel.hidden)); if (!pacePanel.hidden) paceInput.focus({ preventScroll: true }); });
