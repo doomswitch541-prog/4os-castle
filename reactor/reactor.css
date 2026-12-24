@@ -21,6 +21,10 @@ body.reactor { margin: 0; min-height: 100vh; min-height: 100svh; background: var
 #ember { width: 300px; height: 300px; }
 #ember[hidden] { display: none; }
 #ground { z-index: 0; }
+/* The buried lattice: over the haze, under the wall, the letters and the words. Only there while it fires. */
+#lattice, #lattice-held { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 0; display: block; pointer-events: none; }
+#lattice-deep { position: fixed; left: 0; top: 0; z-index: 0; display: block; pointer-events: none; opacity: 0; }
+#lattice[hidden], #lattice-held[hidden], #lattice-deep[hidden] { display: none; }
 #storm { z-index: 1; pointer-events: none; }
 #reactor { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(300px, 500px) minmax(0, 1fr); column-gap: clamp(28px, 4vw, 72px);
   padding: 22px clamp(16px, 4vw, 64px) 0 clamp(16px, 5vw, 80px); box-sizing: border-box; text-shadow: var(--legible); }

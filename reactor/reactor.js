@@ -1,5 +1,6 @@
 import { createPace } from '../pace.js';
 import { skyAt } from '../sky.js';
+import { createLattice } from './lattice.js';
 const GLYPHS = ['♇', '☍', '❖'];
 const STORE = '4os-castle:reactor:v1';
 const MAX_PULSES = 120, ANSWER_MAX = 6000, WORDS_MAX = 4000;
@@ -57,6 +58,8 @@ tex.id = 'haze'; tex.setAttribute('aria-hidden', 'true'); ground.before(tex);
 const glowEl = document.createElement('div'), emberEl = document.createElement('div');
 glowEl.id = 'glow'; emberEl.id = 'ember'; glowEl.setAttribute('aria-hidden', 'true'); emberEl.setAttribute('aria-hidden', 'true');
 ground.before(glowEl); ground.after(emberEl);
+// The lattice lies between the haze and the wall, under the letters and the words.
+const lattice = createLattice({ before: ground, reduced, dpr: () => DPR, light: () => pace.level >= 2, quiet: () => quiet });
 const EMBER_BOX = 300;
 const drawn = { glowColor: '', glowAt: '', glowA: '', emberHeat: -1, emberT: '', emberOn: null };
 const wall = document.createElement('canvas'), wx = wall.getContext('2d');
@@ -76,6 +79,7 @@ function measure() {
   for (let j = 0; j < TH; j++) for (let i = 0; i < TW; i++) sky.set(skyAt(i / (TW - 1), j / (TH - 1)), (j * TW + i) * 3);
   tex.style.width = `${W + TEX}px`; tex.style.height = `${H + TEX}px`;
   settledDirty = wallDirty = groundDirty = true; needMeasure = true;
+  lattice.resize();
 }
 function measureBoxes() {
   const c = els.core.getBoundingClientRect();
@@ -473,6 +477,22 @@ function drawMark(ctx, p, depth) {
   ctx.font = `${Math.round(m.size * 0.5)}px ${GLYPH_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = `rgba(${p.glyph === '☍' ? COLOR['☍'] : rgb},0.26)`; ctx.fillText(p.glyph, x, y);
 }
+// Where a pulse's mark sits on the wall, and its own tree as a shape the lattice can light while it fires through it.
+const markAt = p => { const m = markOf(p); return { x: fieldLeft + m.x * Math.max(120, W - fieldLeft - 24), y: m.y * H }; };
+function traceMark(p) {
+  const path = new Path2D(), m = markOf(p), { x, y } = markAt(p), depth = depthOf(p), full = Math.floor(depth), frac = depth - full;
+  if (p.glyph === '❖') for (let j = 0; j < m.k; j++) branch(path, x, y, m.rot + (j * TAU) / m.k, m.size * 0.4, 0, Math.min(full, DEPTH - 2), full >= DEPTH - 2 ? 0 : frac, m.spread * 0.7, 0);
+  else branch(path, x, y, -Math.PI / 2 + m.lean, m.size * 0.55, 0, full, frac, m.spread, p.glyph === '♇' ? m.twist : 0);
+  return path;
+}
+// From the third glyph a visitor has fired, each firing sets the buried lattice off from the core, in that glyph's
+// colour. It runs further the more they have fired, and their own marks are its bright cells.
+let latticeDue = null;
+function fireLattice(p) {
+  const n = mem.pulses.length; if (n < 3) return;
+  lattice.fire({ x: core.x, y: core.y, rgb: COLOR[p.glyph], now, gens: Math.min(5, 1 + Math.floor(Math.log2(n / 3 + 1))), singles: Math.min(4, Math.floor(n / 5)),
+    marks: mem.pulses.slice(-40).map(q => ({ id: q.t, ...markAt(q), rgb: COLOR[q.glyph], fresh: q === p, trace: () => traceMark(q) })) });
+}
 let settledCount = -1;
 function refreshWall() {
   const done = mem.pulses.filter(p => depthOf(p) >= DEPTH), growing = mem.pulses.filter(p => depthOf(p) < DEPTH);
@@ -590,6 +610,8 @@ async function pulse(g) {
   if (wordsBox && !looped) spawnText(words, { x: wordsBox.left + wordsBox.width / 2, y: wordsBox.top + wordsBox.height / 2, w: wordsBox.width * 0.8, h: wordsBox.height * 0.6 }, core, [236, 230, 220], 14);
   render(p);
   settledDirty = true;
+  // a phone scrolls the core into place first; the lattice waits for that, then fires from where the core came to rest
+  latticeDue = { p, at: latticeDue ? latticeDue.at : now + (PHONE.matches ? 0.65 : 0.12) };   // a quick second press keeps the first one's time
 
   if (matchMedia('(max-width: 860px)').matches) { const top = els.core.getBoundingClientRect().top + scrollY - 58; scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' }); needMeasure = true; }
   if (engine.up && els.model?.value) await stream(p);
@@ -808,6 +830,8 @@ function frame(ms) {
   if (!streaming && mode.goal > 0.12 && now > mode.until) mode.goal = 0.12;
 
   if (!streaming && now > nextGust) { nextGust = now + 50 + Math.random() * 60; const g = GLYPHS[(Math.random() * 3) | 0]; if (PHONE.matches) flash = Math.max(flash, 0.25); else for (let i = 0; i < 4; i++) spawnGlyph(g); ripple(core.x, core.y, COLOR[g], 0.35, 120, 3); }
+  if (latticeDue && now >= latticeDue.at) { if (needMeasure) { measureBoxes(); needMeasure = false; } fireLattice(latticeDue.p); latticeDue = null; }
+  lattice.step(now);
   stepCharge(dt);
   selfPlay();
   drift();
@@ -843,6 +867,6 @@ window.__reactor = {
   streaming: () => Boolean(streaming), shown: () => shown, pulse, stop, showPulse, hearts: () => hearts.map(h => ({ g: h.g, period: h.period, env: h.env })),
   secrets: () => secrets.slice(), tuned: () => now < tunedUntil, hush: () => hush,
   kinds: () => parts.reduce((m, p) => { const k = p.kind || 'mote'; m[k] = (m[k] || 0) + 1; return m; }, {}),
-  depths: () => mem.pulses.map(depthOf), cost: () => cost,
+  depths: () => mem.pulses.map(depthOf), cost: () => cost, lattice: () => lattice.state(), latticeLayers: () => lattice.layers(),
   self: () => ({ phase: self.phase, turn: self.turn, text: self.text, fed: self.fed }), selfSoon: () => { lastTouch = -Infinity; self.phase = 'rest'; self.until = now; }, burst: (x, y) => burst(x, y), pointer: () => pointer, charge: () => ({ on: charge.on, level: charge.level, held: parts.filter(p => p.held !== undefined).length }), spiral: () => ({ on: spiral.on, letters: parts.filter(p => p.kind === 'spiral').length }), core: () => ({ ...core }), watch: s => { mem.watched += s; },
 };
