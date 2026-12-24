@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createRimMaterial, createRimClock, ribbon, REST } from './rim.js';
+import { nightPlace, nightMaterials, createNight } from './night.js';
 
 const KEY = '4os-castle:luxury-places:v1';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -33,6 +35,7 @@ function batch(parent, materials) {
   }
   const box = (kind, w, h, d, x, y, z, ry = 0) => add(kind, new THREE.BoxGeometry(w, h, d), x, y, z, 0, ry);
   function finish() {
+    const made = {};
     for (const [kind, pieces] of buckets) {
       const flat = pieces.map(p => p.index ? p.toNonIndexed() : p);
       const g = new THREE.BufferGeometry();
@@ -45,19 +48,80 @@ function batch(parent, materials) {
       }
       for (let i = 0; i < flat.length; i++) if (flat[i] !== pieces[i]) flat[i].dispose();
       for (const p of pieces) p.dispose();
-      const m = new THREE.Mesh(g, materials[kind]); parent.add(m);
+      const m = new THREE.Mesh(g, materials[kind]); parent.add(m); made[kind] = m;
       if (SOLID.has(kind)) { m.castShadow = true; m.receiveShadow = true; }
     }
+    return made;
   }
   return { add, box, finish };
 }
-function slab(w, d, thickness, radius = 0.8) {
+function rounded(w, d, radius) {
   const s = new THREE.Shape(), x = -w / 2, y = -d / 2, r = Math.min(radius, w / 2, d / 2);
   s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
   s.lineTo(x + w, y + d - r); s.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
   s.lineTo(x + r, y + d); s.quadraticCurveTo(x, y + d, x, y + d - r);
   s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
-  return new THREE.ExtrudeGeometry(s, { depth: thickness, bevelEnabled: false, curveSegments: 12 }).rotateX(-Math.PI / 2);
+  return s;
+}
+function slab(w, d, thickness, radius = 0.8) {
+  return new THREE.ExtrudeGeometry(rounded(w, d, radius), { depth: thickness, bevelEnabled: false, curveSegments: 12 }).rotateX(-Math.PI / 2);
+}
+// A flat rounded sheet lying down, its picture stretched once across it (the pool's water and its floor of light).
+function sheet(w, d, radius) {
+  const g = new THREE.ShapeGeometry(rounded(w, d, radius), 12), p = g.getAttribute('position'), uv = g.getAttribute('uv');
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / d + 0.5);
+  return g.rotateX(-Math.PI / 2);
+}
+// One soft corner, the same curve slab() draws, as points.
+function bend(out, ax, az, cx, cz, bx, bz, steps) { for (let i = 1; i <= steps; i++) { const t = i / steps, u = 1 - t; out.push([u * u * ax + 2 * u * t * cx + t * t * bx, u * u * az + 2 * u * t * cz + t * t * bz]); } }
+// The U a glass wall takes round a floor: up the left side, round the front on two soft corners, back down the right.
+function upath(hw, zf, zb, r, steps = 9) {
+  const p = [[-hw, zb], [-hw, zf - r]];
+  bend(p, -hw, zf - r, -hw, zf, -hw + r, zf, steps); p.push([hw - r, zf]);
+  bend(p, hw - r, zf, hw, zf, hw, zf - r, steps); p.push([hw, zb]);
+  return p;
+}
+// A rounded rectangle going round once (left side, front, right side, back): the pool's glass.
+function loop(hw, hz, r, steps = 12) {
+  const p = [[-hw, -hz + r], [-hw, hz - r]];
+  bend(p, -hw, hz - r, -hw, hz, -hw + r, hz, steps); p.push([hw - r, hz]);
+  bend(p, hw - r, hz, hw, hz, hw, hz - r, steps); p.push([hw, -hz + r]);
+  bend(p, hw, -hz + r, hw, -hz, hw - r, -hz, steps); p.push([-hw + r, -hz]);
+  bend(p, -hw + r, -hz, -hw, -hz, -hw, -hz + r, steps); p.pop();
+  return p;
+}
+// A thin wall standing on a path (x, z pairs), facing outward, smooth round its corners.
+function wall(pts, y0, y1, closed = false) {
+  const n = pts.length, pos = [], nor = [], uv = [], at = [0];
+  for (let i = 1; i <= n; i++) at.push(at[i - 1] + Math.hypot(pts[i % n][0] - pts[i - 1][0], pts[i % n][1] - pts[i - 1][1]));
+  const total = at[closed ? n : n - 1];
+  const out = i => { const a = pts[closed ? (i - 1 + n) % n : Math.max(0, i - 1)], c = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)], dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz) || 1; return [-dz / L, dx / L]; };
+  const put = (i, s, y, v) => { const p = pts[i % n], m = out(i % n); pos.push(p[0], y, p[1]); nor.push(m[0], 0, m[1]); uv.push(s / total, v); };
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    if (at[i + 1] - at[i] < 1e-6) continue;
+    put(i, at[i], y0, 0); put(i + 1, at[i + 1], y0, 0); put(i + 1, at[i + 1], y1, 1);
+    put(i, at[i], y0, 0); put(i + 1, at[i + 1], y1, 1); put(i, at[i], y1, 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+// A slim bar following a path at one height (a handrail, the pool's lip).
+function rail(b, kind, pts, y, h, t, closed = false) {
+  const n = pts.length;
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const a = pts[i], c = pts[(i + 1) % n], dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz);
+    if (L > 1e-6) b.add(kind, new THREE.BoxGeometry(L + t * 0.5, h, t), (a[0] + c[0]) / 2, y, (a[1] + c[1]) / 2, 0, Math.atan2(-dz, dx));
+  }
+}
+// Slim uprights standing along a path, one every `gap`.
+function posts(b, kind, pts, gap, t, h, y) {
+  let carry = gap / 2;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], c = pts[i + 1], dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz);
+    for (; carry <= L; carry += gap) b.add(kind, new THREE.BoxGeometry(t, h, t * 1.5), a[0] + dx * carry / L, y, a[1] + dz * carry / L, 0, Math.atan2(-dz, dx));
+    carry -= L;
+  }
 }
 function plant(b, x, y, z, scale = 1) {
   b.add('stone', new THREE.CylinderGeometry(0.32 * scale, 0.24 * scale, 0.45 * scale, 10), x, y + 0.22 * scale, z);
@@ -70,7 +134,7 @@ function plant(b, x, y, z, scale = 1) {
   }
 }
 function pavilion(id, mats) {
-  const root = new THREE.Group(), rnd = random(id), floors = [], width = 5.5 + rnd() * 1.6, depth = 3.7 + rnd() * 0.8;
+  const root = new THREE.Group(), rnd = random(id), floors = [], rims = [], width = 5.5 + rnd() * 1.6, depth = 3.7 + rnd() * 0.8;
   const levels = 2 + id % 2;
   for (let n = 0; n <= levels; n++) {
     const floor = new THREE.Group(); floor.position.y = n * 1.65; root.add(floor); floors.push(floor);
@@ -79,16 +143,17 @@ function pavilion(id, mats) {
     b.add('edge', slab(w + 0.69, d + 0.74, 0.025, 1.05), 0, 0.015, 0);
     b.add('stone', slab(w + 0.65, d + 0.7, 0.13, 1.05), 0, 0.045, 0);
     if (n < levels) {
-
+      // the room: a solid back, and one sheet of glass that goes round the front on two soft corners
+      const room = upath(w / 2 - 0.5, d / 2 - 0.47, -d / 2 + 1.1, 0.82);
       b.box('inside', w - 0.35, 1.4, 0.12, 0, 0.88, -d / 2 + 0.3);
-      b.box('wall', 0.16, 1.4, d - 0.8, -w / 2 + 0.45, 0.88, 0);
-      for (const x of [-w / 2 + 0.5, 0, w / 2 - 0.5]) b.box('metal', 0.055, 1.45, 0.055, x, 0.9, d / 2 - 0.45);
-      b.box('glass', w - 1, 1.32, 0.018, 0, 0.9, d / 2 - 0.47);
-      for (let x = -w / 2 + 0.95; x < w / 2 - 0.5; x += 0.9) b.box('metal', 0.03, 1.36, 0.045, x, 0.9, d / 2 - 0.46);
-      b.box('metal', w - 0.9, 0.05, 0.06, 0, 0.24, d / 2 - 0.46); b.box('metal', w - 0.9, 0.05, 0.06, 0, 1.56, d / 2 - 0.46);
-      b.box('wall', w - 0.2, 0.1, d - 0.5, 0, 0.21, -0.05);
-      b.box('wall', 0.16, 1.4, d - 0.8, w / 2 - 0.45, 0.88, 0);
+      for (const side of [-1, 1]) b.box('wall', 0.16, 1.4, 0.86, side * (w / 2 - 0.5), 0.88, -d / 2 + 0.72);
+      b.add('glass', wall(room, 0.24, 1.56), 0, 0, 0);
+      posts(b, 'metal', room, 0.9, 0.03, 1.36, 0.9);
+      rail(b, 'metal', room, 0.24, 0.05, 0.06); rail(b, 'metal', room, 1.56, 0.05, 0.06);
+      b.add('wall', slab(w - 0.2, d - 0.5, 0.1, 0.95), 0, 0.16, -0.05);
       b.box('light', w - 1.1, 0.025, 0.035, 0, 1.55, -d / 2 + 0.42);
+      b.add('wash', new THREE.PlaneGeometry(w - 0.5, 1.36), 0, 0.88, -d / 2 + 0.38);
+      b.add('rim', ribbon(room, { top: 1.555, drop: 0.46, spot: [w / 2 - 0.62, d / 2 - 0.6], out: 0.045, level: n }), 0, 0, 0);
 
       b.box('fabric', 1.7, 0.28, 0.66, -0.65, 0.42, 0);
       b.box('fabric', 1.7, 0.35, 0.17, -0.65, 0.65, -0.24);
@@ -106,12 +171,16 @@ function pavilion(id, mats) {
     }
     b.add('inside', slab(w + 0.45, d + 0.5, 0.05, 0.95), 0, -0.035, 0);
     b.add('metal', slab(w + 0.74, d + 0.78, 0.07, 1.08), 0, -0.09, 0);
-    for (let x = -w / 2 + 0.35; x <= w / 2 - 0.3; x += 1.15) b.box('metal', 0.03, 0.64, 0.03, x, 0.5, d / 2 + 0.16);
-    b.box('glass', w - 0.7, 0.6, 0.02, 0, 0.52, d / 2 + 0.16);
-    b.box('metal', w - 0.7, 0.025, 0.025, 0, 0.83, d / 2 + 0.16);
-    b.finish();
+    // the balcony's glass follows the floor's own rounded edge
+    const deck = upath(w / 2 + 0.155, d / 2 + 0.16, -d / 2 + 0.2, 0.86);
+    posts(b, 'metal', deck, 1.15, 0.03, 0.64, 0.5);
+    b.add('glass', wall(deck, 0.22, 0.82), 0, 0, 0);
+    rail(b, 'metal', deck, 0.83, 0.025, 0.025);
+    if (n === levels) b.add('rim', ribbon(deck, { top: 0.85, drop: 0.4, spot: [w / 2 + 0.03, d / 2 + 0.04], out: 0.03, level: n }), 0, 0, 0);
+    const made = b.finish();
+    if (made.rim) { made.rim.renderOrder = 5; rims.push(made.rim); }
   }
-  return { root, floors, id, born: 1 };
+  return { root, floors, rims, id, born: 1 };
 }
 
 const POOL = { x: -2.2, z: 5.0, w: 10, d: 3.6, top: 1.62, water: 1.5 };
@@ -196,9 +265,14 @@ export function createLuxury({ scene, plane, panel, reduced = false, shadowSize 
     ocean: new THREE.MeshBasicMaterial({ map: oceanMap }),
     umbrella: new THREE.MeshStandardMaterial({ color: '#502f24', roughness: 0.9 }),
     haze: new THREE.MeshBasicMaterial({ map: hazeMap, transparent: true, depthWrite: false }),
+    trim: new THREE.MeshBasicMaterial({ color: '#d8d6ce' }),
+    fin: new THREE.MeshBasicMaterial({ color: '#151618' }),
+    neon: new THREE.MeshBasicMaterial({ color: '#b13e43' }),
+    rim: createRimMaterial(),
+    ...nightMaterials(texture, random),
   };
 
-  group.add(new THREE.HemisphereLight(0xdfe6ea, 0x59636c, 1.9));
+  const hemi = new THREE.HemisphereLight(0xdfe6ea, 0x59636c, 1.9); group.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff6e6, 2.4); sun.position.set(5, 16, -11); group.add(sun, sun.target);
   sun.castShadow = true; sun.shadow.mapSize.set(shadowSize, shadowSize); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
   Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 60 }); sun.target.position.set(0, 0, 2);
@@ -208,30 +282,29 @@ export function createLuxury({ scene, plane, panel, reduced = false, shadowSize 
   b.add('edge', slab(23.05, 21.05, 0.035, 4), 0, -0.29, DECK.z);
   b.add('wall', slab(22.9, 20.9, 0.15, 4), 0, -0.25, DECK.z);
 
-  b.add('stone', slab(10.4, 4.3, 0.12, 0.3), POOL.x, -0.08, POOL.z);
-  b.box('metal', POOL.w + 0.08, 0.05, POOL.d + 0.08, POOL.x, 0.055, POOL.z);
   {
-    const { x: px, z: pz, w: W, d: D, top, water } = POOL;
-    b.box('poolFloor', W - 0.06, 0.06, D - 0.06, px, 0.10, pz);
-    b.add('glint', new THREE.PlaneGeometry(W - 0.1, D - 0.1), px, 0.19, pz, -Math.PI / 2);
-    b.box('waterBody', W - 0.1, water - 0.5, D - 0.1, px, 0.28 + (water - 0.5) / 2, pz);
-    b.add('water', new THREE.PlaneGeometry(W - 0.06, D - 0.06), px, 0.04 + water, pz, -Math.PI / 2);
-    b.add('glint', new THREE.PlaneGeometry(W - 0.2, water - 0.5), px, 0.3 + (water - 0.5) / 2, pz + D / 2 - 0.09);
-    for (const z of [pz - D / 2, pz + D / 2]) {
-      b.box('poolGlass', W, top - 0.02, 0.03, px, 0.06 + (top - 0.02) / 2, z);
-      b.box('poolLine', W, 0.02, 0.04, px, 0.04 + top, z);
-      b.box('poolLine', W - 0.04, 0.03, 0.02, px, 0.04 + water + 0.02, z);
-    }
-    for (const x of [px - W / 2, px + W / 2]) {
-      b.box('poolGlass', 0.03, top - 0.02, D - 0.08, x, 0.06 + (top - 0.02) / 2, pz);
-      b.box('poolLine', 0.04, 0.02, D, x, 0.04 + top, pz);
-      for (const z of [pz - D / 2, pz + D / 2]) b.box('poolLine', 0.03, top, 0.03, x, 0.04 + top / 2, z);
-    }
+    // the pool: one sheet of glass with rounded ends, no corner posts
+    const { x: px, z: pz, w: W, d: D, top, water } = POOL, R = 1.5, glass = loop(W / 2, D / 2, R);
+    b.add('stone', slab(W + 0.4, D + 0.7, 0.12, R + 0.25), px, -0.08, pz);
+    b.add('metal', slab(W + 0.08, D + 0.08, 0.05, R + 0.04), px, 0.03, pz);
+    b.add('poolFloor', slab(W - 0.06, D - 0.06, 0.06, R - 0.03), px, 0.07, pz);
+    b.add('glint', sheet(W - 0.1, D - 0.1, R - 0.05), px, 0.19, pz);
+    b.add('waterBody', wall(loop(W / 2 - 0.05, D / 2 - 0.05, R - 0.05), 0.28, water - 0.22, true), px, 0, pz);
+    b.add('waterBody', sheet(W - 0.1, D - 0.1, R - 0.05), px, water - 0.22, pz);
+    b.add('water', sheet(W - 0.06, D - 0.06, R - 0.03), px, 0.04 + water, pz);
+    b.add('glint', new THREE.PlaneGeometry(W - 2 * R, water - 0.5), px, 0.3 + (water - 0.5) / 2, pz + D / 2 - 0.09);
+    b.add('poolGlass', wall(glass, 0.06, 0.04 + top, true), px, 0, pz);
+    rail(b, 'poolLine', glass, 0.04 + top, 0.02, 0.04, true);
+    rail(b, 'poolLine', loop(W / 2 - 0.015, D / 2 - 0.015, R - 0.015), 0.04 + water + 0.02, 0.03, 0.02, true);
+    b.add('rim', ribbon(glass, { closed: true, top: 0.03 + top, drop: 0.38, spot: [2.3, D / 2], out: 0.03 }), px, 0, pz);
+    // only at night: the pool's light on the deck around it, and the lamps under its far lip
+    b.add('poolSpill', new THREE.PlaneGeometry(16.1, 7.5), px, -0.035, pz, -Math.PI / 2);
+    for (let i = 0; i < 5; i++) b.add('poolLamp', new THREE.PlaneGeometry(1.5, 1.0), px - W / 2 + R + (W - 2 * R) * i / 4, 0.78, pz - D / 2 + 0.07);
   }
   for (let i = 0; i < 4; i++) {
     const x = 7.6 + (i % 2) * 1.2, z = 4.0 + Math.floor(i / 2) * 1.5;
-    b.box('wood', 0.75, 0.15, 1.3, x, 0.12, z);
-    b.box('fabric', 0.65, 0.12, 1.2, x, 0.25, z);
+    b.add('wood', slab(0.75, 1.3, 0.15, 0.2), x, 0.045, z);
+    b.add('fabric', slab(0.65, 1.2, 0.12, 0.17), x, 0.19, z);
   }
 
   b.box('metal', 0.045, 2.1, 0.045, 9.6, 1.05, 4.7);
@@ -240,27 +313,33 @@ export function createLuxury({ scene, plane, panel, reduced = false, shadowSize 
   for (const [x, z] of [[-7.6, 2.6], [10.2, 1.4]]) {
     b.box('metal', 0.035, 0.34, 0.035, x, 0.11, z);
     b.add('light', new THREE.SphereGeometry(0.075, 10, 8), x, 0.33, z);
+    b.add('lampPool', new THREE.PlaneGeometry(4.6, 4.6), x, -0.03, z, -Math.PI / 2);
   }
   for (const [x,z,w,d] of [[2.9,-1.9,9,6],[-5.4,-3.7,7,5],[7.5,-6.8,7,5],[-9,5,2.5,2.5]]) b.add('shadow', new THREE.PlaneGeometry(w,d),x,-0.04,z,-Math.PI/2);
-  b.finish();
+  const near = b.finish();
+  near.rim.renderOrder = 5;
 
   const horizon = batch(world, mats), rnd = random(314);
   horizon.add('ocean', new THREE.PlaneGeometry(520, 300), 0, -1.4, -20, -Math.PI / 2);
   for (let i = 0; i < 9; i++) { const w = 26 + rnd() * 30, h = 2.5 + rnd() * 4; horizon.box('hills', w, h, 3, (i - 4) * 34 + rnd() * 10, h / 2 - 1.6, -134 - rnd() * 4); }
   for (let i = 0; i < 46; i++) { const h = 1.2 + rnd() * 4.2; horizon.box('cityFar', 1.6 + rnd() * 2.4, h, 1.5, (i - 22.5) * 6.2 + rnd() * 3, h / 2 - 1.5, -118 - rnd() * 8); }
   horizon.add('haze', new THREE.PlaneGeometry(520, 16), 0, 5.6, -112);
+  horizon.add('shore', new THREE.PlaneGeometry(290, 5.2), 0, 1.0, -117.2);
 
   for (const [x, z, w, d, h, kind] of TOWERS) {
     horizon.box(kind, w, h, d, x, h / 2 - 1.5, z);
+    horizon.box(kind + 'Lit', w + 0.08, h, d + 0.08, x, h / 2 - 1.5, z);
     if (kind === 'tower' && h > 24) {
       horizon.box('tower', w * 0.74, h * 0.16, d * 0.74, x, h - 1.5 + h * 0.08, z);
+      horizon.box('towerLit', w * 0.74 + 0.08, h * 0.16, d * 0.74 + 0.08, x, h - 1.5 + h * 0.08, z);
+      horizon.add('beacon', new THREE.PlaneGeometry(2.4, 2.4), x + w * 0.12, h - 1.5 + h * 0.46 + 0.2, z + 0.3);
       horizon.box('steel', w * 0.5, 0.5, d * 0.5, x, h - 1.5 + h * 0.16 + 0.25, z);
       horizon.box('steel', 0.14, h * 0.3, 0.14, x + w * 0.12, h - 1.5 + h * 0.16 + h * 0.15, z);
-      for (const sx of [-1, 1]) horizon.box('steel', 0.16, h, 0.16, x + sx * (w / 2 + 0.05), h / 2 - 1.5, z + d / 2 + 0.05);
+      for (const sx of [-1, 1]) horizon.box('fin', 0.16, h, 0.16, x + sx * (w / 2 + 0.05), h / 2 - 1.5, z + d / 2 + 0.05);
       horizon.box('steel', w + 0.3, 0.35, d + 0.3, x, 3.2, z);
     }
-    if (kind === 'apartment') { for (let y = 2; y < h - 1; y += 2.9) horizon.box('light', w + 0.5, 0.12, d + 0.5, x, y - 1.5, z); horizon.box('light', w + 0.6, 0.5, d + 0.6, x, h - 1.3, z); }
-    if (kind === 'concrete') { horizon.box('light', w + 0.4, 0.35, d + 0.4, x, h - 1.35, z); horizon.box('steel', w * 0.3, 1.4, d * 0.3, x - w * 0.2, h - 0.8, z); }
+    if (kind === 'apartment') { for (let y = 2; y < h - 1; y += 2.9) horizon.box('trim', w + 0.5, 0.12, d + 0.5, x, y - 1.5, z); horizon.box('trim', w + 0.6, 0.5, d + 0.6, x, h - 1.3, z); }
+    if (kind === 'concrete') { horizon.box('trim', w + 0.4, 0.35, d + 0.4, x, h - 1.35, z); horizon.box('steel', w * 0.3, 1.4, d * 0.3, x - w * 0.2, h - 0.8, z); }
   }
 
   {
@@ -269,18 +348,29 @@ export function createLuxury({ scene, plane, panel, reduced = false, shadowSize 
     for (let y = 1.4; y < h; y += 1.45) { horizon.box('steel', w, 0.1, 0.1, x, y0 + y, z + d / 2); horizon.box('steel', w, 0.1, 0.1, x, y0 + y, z - d / 2); horizon.box('steel', 0.1, 0.1, d, x - w / 2, y0 + y, z); horizon.box('steel', 0.1, 0.1, d, x + w / 2, y0 + y, z); }
     for (let y = 0; y < h - 3; y += 2.9) for (const side of [-1, 1]) horizon.add('steel', new THREE.BoxGeometry(0.07, 3.95, 0.07), x + side * w / 4, y0 + y + 1.45, z + d / 2, 0, 0, side * 0.75);
     horizon.box('tower', w - 0.5, h * 0.42, d - 0.5, x, y0 + h * 0.21, z);
+    horizon.box('towerLit', w - 0.42, h * 0.42, d - 0.42, x, y0 + h * 0.21, z);
 
     const mx = x + w / 2 + 1.5, mh = h + 7;
     for (let y = 0; y < mh; y += 1.6) horizon.box(Math.floor(y / 1.6) % 2 ? 'craneWhite' : 'crane', 0.2, 1.6, 0.2, mx, y0 + y + 0.8, z + 1);
-    horizon.add('crane', new THREE.BoxGeometry(11.5, 0.13, 0.13), mx - 3.6, y0 + mh + 2.6, z + 1, 0, 0, -0.48);
+    // the crane's long arm is the one red line of the night
+    horizon.add('neon', new THREE.BoxGeometry(11.5, 0.13, 0.13), mx - 3.6, y0 + mh + 2.6, z + 1, 0, 0, -0.48);
+    horizon.add('neonGlow', new THREE.PlaneGeometry(12.6, 2.4), mx - 3.6, y0 + mh + 2.6, z + 1.2, 0, 0, -0.48);
+    horizon.add('beacon', new THREE.PlaneGeometry(2.0, 2.0), mx, y0 + mh + 0.55, z + 1.3);
     horizon.add('crane', new THREE.BoxGeometry(3.4, 0.13, 0.13), mx + 1.4, y0 + mh - 0.3, z + 1, 0, 0, -0.2);
     horizon.box('crane', 0.34, 0.5, 0.34, mx, y0 + mh, z + 1);
     for (const o of [-0.22, 0.22]) horizon.box('crane', 0.06, 9.5, 0.06, mx + 2.3 + o, y0 + 4.75, z + 2.4);
     for (let y = 0.5; y < 9.5; y += 0.9) horizon.box('crane', 0.5, 0.05, 0.05, mx + 2.3, y0 + y, z + 2.4);
   }
-  horizon.finish();
+  const far = horizon.finish();
+  const nightOnly = [near.poolSpill, near.poolLamp, near.lampPool, far.towerLit, far.apartmentLit, far.concreteLit, far.shore, far.neonGlow, far.beacon].filter(Boolean);
+  for (const m of nightOnly) m.renderOrder = 3;
   const places = new THREE.Group(); world.add(places);
   let state = read(), models = [], zoom = state.staying ? 1 : 0, turn = 0, view = { w: 1360, h: 900 }, active = false;
+  // night comes with a place that arrives at night, or with staying; the rim runs when a place is made, stepped to, or stayed at
+  const skyEl = document.getElementById('luxury-sky'), clock = createRimClock(reduced), night = createNight({ mats, hemi, sun, blue, onlyAtNight: () => nightOnly });
+  const wantsNight = () => state.staying || nightPlace(state.selected);
+  let nightT = wantsNight() ? 1 : 0, nightNow = -1, arriving = false, rimShown = false;
+  near.rim.visible = false;
   let aim = 0, storageOK = true, signature = '', lastVisibility = false;
   const status = panel.querySelector('[data-luxury-status]'), counter = panel.querySelector('[data-luxury-counter]');
   const stay = panel.querySelector('[data-luxury-stay]'), previous = panel.querySelector('[data-luxury-previous]'), next = panel.querySelector('[data-luxury-next]');
@@ -297,6 +387,7 @@ export function createLuxury({ scene, plane, panel, reduced = false, shadowSize 
       m.root.position.set(...pos); m.root.rotation.y = i === 1 ? 0.25 : i === 2 ? -0.2 : 0;
       if (i > 0) m.root.scale.setScalar(0.72);
       if (newest && i === 0 && !reduced) m.born = 0;
+      for (const r of m.rims) r.visible = rimShown;
       places.add(m.root); models.push(m);
     }
   }
@@ -314,10 +405,11 @@ export function createLuxury({ scene, plane, panel, reduced = false, shadowSize 
     state.count = Math.max(state.count, read().count);
     if (state.count >= 1000000) return;
     state.selected = state.count++; state.staying = false; persist(); drawPlaces(true); sync();
+    clock.release(); arriving = true;
   });
-  function visit(delta) { state.selected = (state.selected + delta + state.count) % state.count; state.staying = false; persist(); drawPlaces(); sync(); }
+  function visit(delta) { state.selected = (state.selected + delta + state.count) % state.count; state.staying = false; persist(); drawPlaces(); sync(); clock.strike(false); }
   previous.addEventListener('click', () => visit(-1)); next.addEventListener('click', () => visit(1));
-  stay.addEventListener('click', () => { state.staying = !state.staying; persist(); sync(); });
+  stay.addEventListener('click', () => { state.staying = !state.staying; persist(); sync(); if (state.staying) clock.strike(true); else clock.release(); });
   for (const type of ['pointerdown','pointerup','click']) panel.addEventListener(type, e => { if (e.target.closest('button')) e.stopPropagation(); });
   addEventListener('storage', e => {
     if (e.key !== KEY) return;
@@ -325,6 +417,7 @@ export function createLuxury({ scene, plane, panel, reduced = false, shadowSize 
     if (`${state.count}:${state.selected}` !== signature) { drawPlaces(); sync(); }
   });
   drawPlaces(); sync();
+  if (state.staying) clock.held();
   const anchor = new THREE.Vector3();
   function update({ dt, width, height, distance, current, paused = false }) {
     view.w = width; view.h = height;
@@ -336,6 +429,16 @@ export function createLuxury({ scene, plane, panel, reduced = false, shadowSize 
     const snap = reduced || paused;
     group.position.set(0, 0, plane);
     if (!snap) { waterMap.offset.x += dt * 0.006; glintMap.offset.x -= dt * 0.011; glintMap.offset.y += dt * 0.006; }
+    // night falls in 1.4 s and lifts in 1.2 s; with reduced motion it is simply there or not
+    const want = wantsNight() ? 1 : 0;
+    nightT = snap ? want : clamp(nightT + (want > nightT ? dt / 1.4 : -dt / 1.2), 0, 1);
+    const n = nightT * nightT * (3 - 2 * nightT);
+    if (n !== nightNow) { nightNow = n; night.set(n); skyEl.style.setProperty('--night', n.toFixed(3)); document.body.classList.toggle('luxury-night', n > 0.5); }
+    if (arriving && !models.some(m => m.born < 1)) { arriving = false; clock.strike(state.staying); }
+    clock.rest(REST * n); clock.tick(dt * 1000);
+    const rim = mats.rim.uniforms; rim.lit.value = clock.lit; rim.drawn.value = clock.drawn; rim.under.value = clock.under;
+    const show = clock.lit > 0.004 || clock.under > 0.004;
+    if (show !== rimShown) { rimShown = show; near.rim.visible = show; for (const m of models) for (const r of m.rims) r.visible = show; }
     for (const m of models) {
       m.born = snap ? 1 : Math.min(1, m.born + dt * 0.65);
       for (let i = 0; i < m.floors.length; i++) {
@@ -354,5 +457,6 @@ export function createLuxury({ scene, plane, panel, reduced = false, shadowSize 
     ...TOWERS.map(([x, z, w, d, h, kind]) => ({ min: [x - w / 2, -1.5, z - d / 2], max: [x + w / 2, (kind === 'tower' && h > 24 ? h * 1.16 : h) - 1.5, z + d / 2], dark: kind === 'tower' })),
     ...models.map(m => { box3.setFromObject(m.root); return { min: box3.min.toArray(), max: box3.max.toArray(), dark: true }; }),
   ];
-  return { group, update, sun, masses, pool: POOL, places: spots, growing: () => models.some(m => m.born < 1), active: () => active, inspect: () => ({ ...state, rendered: models.map(m => m.id), storageOK }) };
+  return { group, update, sun, masses, pool: POOL, places: spots, growing: () => models.some(m => m.born < 1), active: () => active, inspect: () => ({ ...state, rendered: models.map(m => m.id), storageOK }),
+    night: () => nightNow, rim: () => ({ lit: clock.lit, drawn: clock.drawn, phase: clock.phase, shown: rimShown }), probe: on => { mats.rim.uniforms.probe.value = on ? 1 : 0; } };
 }

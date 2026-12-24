@@ -122,7 +122,7 @@ if (!renderer) {
   function ink(frameN) {
     if (luxury.growing() && frameN - massesAt > 20) { masses = luxury.masses(); massesAt = frameN; }
     camera.updateMatrixWorld();
-    const o = camera.position;
+    const o = camera.position, afterDark = luxury.night() > 0.5;   // at night every letter sits on a dark ground
     for (const L of letters) {
       sight.set(L.nx, L.ny, 0.5).unproject(camera).sub(o).normalize();
       let near = Infinity, dark = false;
@@ -136,6 +136,7 @@ if (!renderer) {
         }
         if (t0 <= t1 && t0 < near) { near = t0; dark = m.dark; }
       }
+      if (afterDark) dark = true;
       if (dark !== L.dark) { L.dark = dark; L.el.classList.toggle('over-dark', dark); }
     }
   }
@@ -164,5 +165,5 @@ if (!renderer) {
     cost += (performance.now() - now0 - cost) * 0.05;
   }
   requestAnimationFrame(frame);
-  window.__luxury = { ink: () => letters.map(L => (L.dark ? '#' : '.')).join(''), masses: () => masses, inspect: () => luxury.inspect(), active: () => luxury.active(), renderer: () => 'webgl', eye: () => ({ ...at }), walk, drift: () => drift, cost: () => cost, info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }) };
+  window.__luxury = { ink: () => letters.map(L => (L.dark ? '#' : '.')).join(''), masses: () => masses, inspect: () => luxury.inspect(), active: () => luxury.active(), renderer: () => 'webgl', eye: () => ({ ...at }), walk, drift: () => drift, cost: () => cost, info: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }), night: () => luxury.night(), rim: () => luxury.rim(), probe: on => luxury.probe(on) };
 }
